@@ -7,6 +7,7 @@ on:
     paths:
       - 'apps/mobile/**'
       - 'packages/domain/**'
+      - '.github/workflows/build-android-apk.yml'
 
 permissions:
   contents: write
@@ -40,8 +41,9 @@ jobs:
       - name: Build Android Release APK
         working-directory: apps/mobile/android
         run: |
+          sed -i 's/org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m/' gradle.properties
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
+          ./gradlew assembleRelease --no-daemon --max-workers=2
 
       - name: Prepare APK artifact
         run: cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk apps/mobile/laundryku-pegawai.apk
