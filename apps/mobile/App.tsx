@@ -1,9 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
   Linking,
+  Platform,
   Pressable,
   SafeAreaView,
   ScrollView,
+  StatusBar,
   StyleSheet,
   Text,
   TextInput,
@@ -25,46 +29,119 @@ import { formatQrLabelText, formatReceiptText } from './src/lib/thermalFormatter
 type TabKey = 'kasir' | 'scan' | 'antrean' | 'stok';
 
 const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? 'https://laundryku-pearl.vercel.app/api/v1';
+const TOP_SAFE_PADDING = Platform.OS === 'android' ? (StatusBar.currentHeight ?? 28) + 10 : 12;
+
+interface ShiftInfo {
+  id: string;
+  nama: string;
+  jamMulai: string;
+  jamSelesai: string;
+}
+
+interface PegawaiInfo {
+  id: string;
+  nama: string;
+}
+
+interface PosisiInfo {
+  id: string;
+  nama: string;
+}
+
+interface CatalogData {
+  categories: Array<{ id: string; nama: string; minimumBeratKg: string }>;
+  speeds: Array<{ id: string; nama: string; estimasiJam: number }>;
+  services: Array<{ id: string; kategoriId: string; nama: string; satuan: string }>;
+  basePrices: Array<{ layananId: string; kecepatanId: string; hargaDasar: number }>;
+  outletPrices: Array<{ layananId: string; kecepatanId: string; hargaKhusus: number }>;
+  discounts: Array<{ id: string; nama: string; jenis: 'PERCENT' | 'FIXED'; nilai: string; isCombinable: boolean }>;
+}
+
+interface QueueOrder {
+  id: string;
+  orderCode: string;
+  qrPayload: string;
+  statusPengerjaan: string;
+  statusBayar: string;
+  isBelumDiambil: boolean;
+  totalAkhir: number;
+  totalTerbayar: number;
+  version: number;
+}
 
 export default function App() {
   const [deviceId] = useState('ANDR-TAB-OUT1-001');
   const [token, setToken] = useState<string | null>(null);
-  const [outletName, setOutletName] = useState('Outlet 1');
+  const [outletName, setOutletName] = useState('Outlet 1 - Pusat');
   const [username, setUsername] = useState('out1_staff');
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState('');
+  const [loading, setLoading] = useState(false);
 
+  // Shift & Team state from DB
   const [shiftOpen, setShiftOpen] = useState(false);
-  const [shiftName, setShiftName] = useState('Shift 2 (16.00-23.00)');
+  const [shiftName, setShiftName] = useState('Belum Ada Shift');
+  const [availableShifts, setAvailableShifts] = useState<ShiftInfo[]>([]);
+  const [selectedShiftId, setSelectedShiftId] = useState('');
+  const [positions, setPositions] = useState<PosisiInfo[]>([]);
+  const [allPegawai, setAllPegawai] = useState<PegawaiInfo[]>([]);
+  const [teamAssignments, setTeamAssignments] = useState<Record<string, string>>({});
+  const [activeTeamNames, setActiveTeamNames] = useState<string>('-');
+  const [primaryPegawaiId, setPrimaryPegawaiId] = useState<string>('');
   const [modalAwal, setModalAwal] = useState('300000');
+
   const [activeTab, setActiveTab] = useState<TabKey>('kasir');
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
 
-  // POS Draft State (Layer 1)
-  const [customerName, setCustomerName] = useState('Pelanggan Umum');
+  // Catalog & Customer from DB
+  const [catalog, setCatalog] = useState<CatalogData | null>(null);
+  const [customers, setCustomers] = useState<Array<{ id: string; nama: string; noHp: string }>>([]);
+  const [selectedCustomerId, setSelectedCustomerId] = useState('');
+  const [customerSearch, setCustomerSearch] = useState('');
+  const [newCustName, setNewCustName] = useState('');
+  const [newCustPhone, setNewCustPhone] = useState('');
+
+  // POS Draft State
+  const [selectedCatId, setSelectedCatId] = useState('');
+  const [selectedServiceId, setSelectedServiceId] = useState('');
+  const [selectedSpeedId, setSelectedSpeedId] = useState('');
   const [weightKg, setWeightKg] = useState('3.0');
   const [totalPieces, setTotalPieces] = useState('12');
   const [activeNumpad, setActiveNumpad] = useState<'weight' | 'pieces'>('weight');
   const [selectedDiscounts, setSelectedDiscounts] = useState<string[]>([]);
+  const [payMode, setPayMode] = useState<'LUNAS' | 'DP' | 'NANTI'>('LUNAS');
+  const [payMethod, setPayMethod] = useState<'TUNAI' | 'TRANSFER' | 'QRIS'>('TUNAI');
+  const [posMessage, setPosMessage] = useState('');
   const [lastPrintPreview, setLastPrintPreview] = useState('');
 
-  // QR Scan & Dikemas Recount State
+  // QR Scan & Dikemas Recount
   const [permission, requestPermission] = useCameraPermissions();
-  const [scannedOrderCode, setScannedOrderCode] = useState('OUT1-20261203-0142');
-  const [recountQty, setRecountQty] = useState('14');
+  const [qrInput, setQrInput] = useState('');
+  const [scannedOrder, setScannedOrder] = useState<{
+    id: string;
+    orderCode: string;
+    statusPengerjaan: string;
+    version: number;
+    nextStage: { kode: string; wajibHitungUlang: boolean } | null;
+    items: Array<{ id: string; namaLayananSnapshot: string; jumlahItemTerima: number }>;
+  } | null>(null);
+  const [recountQty, setRecountQty] = useState('12');
   const [recountReason, setRecountReason] = useState('');
   const [scanStatusMsg, setScanStatusMsg] = useState('');
 
-  // Stock Opname & Tutup Shift
-  const [opnameDetergen, setOpnameDetergen] = useState('18.5');
-  const [kasFisik, setKasFisik] = useState('1500000');
-  const [shiftResultMsg, setShiftResultMsg] = useState('');
+  // Queue & Stock from DB
+  const [queueOrders, setQueueOrders] = useState<QueueOrder[]>([]);
+  const [stockItems, setStockItems] = useState<
+    Array<{ bahanId: string; nama: string; satuan: string; saldoQty: string; stokMinimum: string }>
+  >([]);
+  const [opnameInputs, setOpnameInputs] = useState<Record<string, string>>({});
+  const [kasFisik, setKasFisik] = useState('300000');
+  const [stokMsg, setStokMsg] = useState('');
 
   useEffect(() => {
     void (async () => {
-      const draft = await loadLocalDraft<{ customerName: string; weightKg: string; totalPieces: string }>();
+      const draft = await loadLocalDraft<{ weightKg: string; totalPieces: string }>();
       if (draft) {
-        setCustomerName(draft.customerName);
         setWeightKg(draft.weightKg);
         setTotalPieces(draft.totalPieces);
       }
@@ -74,15 +151,22 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    void saveLocalDraft({ customerName, weightKg, totalPieces });
-  }, [customerName, weightKg, totalPieces]);
+    void saveLocalDraft({ weightKg, totalPieces });
+  }, [weightKg, totalPieces]);
 
-  async function apiCall(path: string, method: 'GET' | 'POST' | 'PATCH', body?: unknown, idempotencyKey?: string) {
+  async function apiCall<T>(
+    path: string,
+    method: 'GET' | 'POST' | 'PATCH',
+    body?: unknown,
+    idempotencyKey?: string,
+    overrideToken?: string,
+  ): Promise<T> {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       'X-Device-Id': deviceId,
     };
-    if (token) headers.Authorization = `Bearer ${token}`;
+    const authToken = overrideToken ?? token;
+    if (authToken) headers.Authorization = `Bearer ${authToken}`;
     if (idempotencyKey) headers['X-Idempotency-Key'] = idempotencyKey;
 
     const res = await fetch(`${API_BASE}${path}`, {
@@ -90,302 +174,778 @@ export default function App() {
       headers,
       body: body ? JSON.stringify(body) : undefined,
     });
-    const json = (await res.json()) as { success: boolean; data: Record<string, unknown>; error?: { message: string } };
+    const json = (await res.json()) as { success: boolean; data: T; error?: { message: string } };
     if (!res.ok || !json.success) {
-      throw new Error(json.error?.message ?? 'Permintaan gagal');
+      throw new Error(json.error?.message ?? 'Permintaan ke server gagal');
     }
     return json.data;
   }
 
+  async function loadShiftAndInitialData(authToken?: string) {
+    const shiftRes = await apiCall<{
+      hasOpenShift: boolean;
+      sesiShift?: { id: string; modalAwal: number };
+      team?: Array<{ posisiId: string; posisiNama: string; pegawaiId: string; pegawaiNama: string }>;
+      availableShifts?: ShiftInfo[];
+      positions?: PosisiInfo[];
+      allActivePegawai: PegawaiInfo[];
+    }>('/outlet/shift/current', 'GET', undefined, undefined, authToken);
+
+    setAllPegawai(shiftRes.allActivePegawai);
+    if (shiftRes.hasOpenShift && shiftRes.team) {
+      setShiftOpen(true);
+      setShiftName('Shift Aktif');
+      setActiveTeamNames(shiftRes.team.map((t) => `${t.posisiNama}: ${t.pegawaiNama}`).join(', '));
+      setPrimaryPegawaiId(shiftRes.team[0]?.pegawaiId ?? shiftRes.allActivePegawai[0]?.id ?? '');
+      await loadOperationalData(authToken);
+    } else {
+      setShiftOpen(false);
+      setAvailableShifts(shiftRes.availableShifts ?? []);
+      setSelectedShiftId(shiftRes.availableShifts?.[0]?.id ?? '');
+      setPositions(shiftRes.positions ?? []);
+      const defaultMap: Record<string, string> = {};
+      (shiftRes.positions ?? []).forEach((pos, idx) => {
+        const peg = shiftRes.allActivePegawai[idx % Math.max(1, shiftRes.allActivePegawai.length)];
+        if (peg) defaultMap[pos.id] = peg.id;
+      });
+      setTeamAssignments(defaultMap);
+    }
+  }
+
+  async function loadOperationalData(authToken?: string) {
+    const [catData, custData, qData, sData] = await Promise.all([
+      apiCall<CatalogData>('/outlet/catalog', 'GET', undefined, undefined, authToken),
+      apiCall<Array<{ id: string; nama: string; noHp: string }>>('/outlet/customers', 'GET', undefined, undefined, authToken),
+      apiCall<QueueOrder[]>('/outlet/orders/queue', 'GET', undefined, undefined, authToken),
+      apiCall<Array<{ bahanId: string; nama: string; satuan: string; saldoQty: string; stokMinimum: string }>>(
+        '/outlet/stock',
+        'GET',
+        undefined,
+        undefined,
+        authToken,
+      ),
+    ]);
+    setCatalog(catData);
+    if (catData.categories[0]) {
+      setSelectedCatId(catData.categories[0].id);
+      const firstSrv = catData.services.find((s) => s.kategoriId === catData.categories[0].id);
+      if (firstSrv) setSelectedServiceId(firstSrv.id);
+    }
+    if (catData.speeds[0]) setSelectedSpeedId(catData.speeds[0].id);
+    setCustomers(custData);
+    if (custData[0]) setSelectedCustomerId(custData[0].id);
+    setQueueOrders(qData);
+    setStockItems(sData);
+    const opInit: Record<string, string> = {};
+    sData.forEach((s) => {
+      opInit[s.bahanId] = s.saldoQty;
+    });
+    setOpnameInputs(opInit);
+  }
+
   async function handleOutletLogin() {
+    setLoading(true);
     setAuthError('');
     try {
-      const data = await apiCall('/auth/outlet/login', 'POST', { username, password, deviceId });
-      setToken(String(data.accessToken));
-      const outlet = data.outlet as { nama: string };
-      setOutletName(outlet.nama);
+      const data = await apiCall<{ accessToken: string; outlet: { nama: string } }>('/auth/outlet/login', 'POST', {
+        username,
+        password,
+        deviceId,
+      });
+      setToken(data.accessToken);
+      setOutletName(data.outlet.nama);
+      await loadShiftAndInitialData(data.accessToken);
     } catch (e) {
       setAuthError(e instanceof Error ? e.message : 'Login gagal');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleOpenShift() {
+    if (!selectedShiftId) return;
+    setLoading(true);
+    setAuthError('');
+    try {
+      const tim = Object.entries(teamAssignments).map(([posisiId, pegawaiId]) => ({
+        posisiId,
+        pegawaiId,
+      }));
+      await apiCall('/outlet/shift/open', 'POST', {
+        shiftId: selectedShiftId,
+        tanggalOperasi: new Date().toISOString().slice(0, 10),
+        modalAwal: Number(modalAwal) || 0,
+        tim,
+      });
+      const chosen = availableShifts.find((s) => s.id === selectedShiftId);
+      setShiftName(chosen ? `${chosen.nama} (${chosen.jamMulai.slice(0, 5)}-${chosen.jamSelesai.slice(0, 5)})` : 'Shift Aktif');
+      await loadShiftAndInitialData();
+    } catch (e) {
+      setAuthError(e instanceof Error ? e.message : 'Gagal membuka shift');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleAddCustomer() {
+    if (!newCustName.trim() || !newCustPhone.trim()) return;
+    try {
+      const created = await apiCall<{ id: string; nama: string; noHp: string }>('/outlet/customers', 'POST', {
+        nama: newCustName.trim(),
+        noHp: newCustPhone.trim(),
+      });
+      setCustomers((prev) => [created, ...prev]);
+      setSelectedCustomerId(created.id);
+      setNewCustName('');
+      setNewCustPhone('');
+      setPosMessage(`Pelanggan ${created.nama} berhasil didaftarkan.`);
+    } catch (e) {
+      setPosMessage(e instanceof Error ? e.message : 'Gagal daftar pelanggan');
     }
   }
 
   async function handleCreateOrder() {
-    const totals = calculateOrderTotals({
-      roundingRule: 'EXACT',
-      discountsOrdered: selectedDiscounts.includes('10pct')
-        ? [{ id: 'd1', nama: 'Promo 10%', jenis: 'PERCENT', nilai: 10, isCombinable: true }]
-        : [],
-      items: [
-        {
-          layananId: 'cks',
-          namaLayanan: 'Cuci Kering Setrika',
-          satuan: 'KG',
-          minimumBeratKg: 3,
-          hargaDasar: 7500,
-          beratAktualKg: Number(weightKg) || 3,
-          jumlahItemTerima: Number(totalPieces) || 1,
-        },
-      ],
-    });
+    if (!catalog || !selectedCustomerId || !selectedServiceId || !selectedSpeedId) {
+      setPosMessage('Pilih pelanggan, layanan, dan kecepatan terlebih dahulu.');
+      return;
+    }
+    setLoading(true);
+    setPosMessage('');
+    try {
+      const srv = catalog.services.find((s) => s.id === selectedServiceId)!;
+      const cat = catalog.categories.find((c) => c.id === srv.kategoriId)!;
+      const spd = catalog.speeds.find((s) => s.id === selectedSpeedId)!;
+      const base = catalog.basePrices.find((p) => p.layananId === srv.id && p.kecepatanId === spd.id);
+      const ovr = catalog.outletPrices.find((p) => p.layananId === srv.id && p.kecepatanId === spd.id);
 
-    const printable = {
-      outletName,
-      orderCode: 'OUT1-20261203-0142',
-      qrPayload: 'OUT1-20261203-0142-K9',
-      customerName,
-      cashierName: 'Rina',
-      shiftName,
-      speedTag: 'Express',
-      totalWeightKg: Number(weightKg),
-      totalPieces: Number(totalPieces),
-      estimatedDoneText: '04/12 16:20',
-      subtotal: totals.subtotal,
-      totalDiskon: totals.totalDiskon,
-      totalAkhir: totals.totalAkhir,
-      totalTerbayar: totals.totalAkhir,
-    };
-    setLastPrintPreview(`${formatReceiptText(printable)}\n\n${formatQrLabelText(printable)}`);
+      const discInputs = selectedDiscounts
+        .map((id) => catalog.discounts.find((d) => d.id === id))
+        .filter((d): d is NonNullable<typeof d> => Boolean(d))
+        .map((d) => ({
+          id: d.id,
+          nama: d.nama,
+          jenis: d.jenis,
+          nilai: Number(d.nilai),
+          isCombinable: d.isCombinable,
+        }));
 
-    const idempotencyKey = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-    const queue = await enqueueMutation({
-      idempotencyKey,
-      path: '/outlet/orders',
-      method: 'POST',
-      body: { customerName, weightKg, totalPieces },
-      createdAt: new Date().toISOString(),
-    });
-    setPendingSyncCount(queue.length);
+      const totals = calculateOrderTotals({
+        roundingRule: 'EXACT',
+        discountsOrdered: discInputs,
+        items: [
+          {
+            layananId: srv.id,
+            namaLayanan: srv.nama,
+            satuan: srv.satuan as 'KG' | 'PCS',
+            minimumBeratKg: Number(cat.minimumBeratKg),
+            hargaDasar: base?.hargaDasar ?? 10000,
+            hargaKhususOutlet: ovr?.hargaKhusus ?? null,
+            beratAktualKg: srv.satuan === 'KG' ? Number(weightKg) : null,
+            jumlahItemTerima: Number(totalPieces) || 1,
+          },
+        ],
+      });
 
-    if (token) {
-      const res = await flushRetryQueue(async (item) => {
+      const paidAmount =
+        payMode === 'LUNAS' ? totals.totalAkhir : payMode === 'DP' ? Math.round(totals.totalAkhir / 2) : 0;
+
+      const orderPayload = {
+        pelangganId: selectedCustomerId,
+        kasirPegawaiId: primaryPegawaiId,
+        diskonIdsOrdered: selectedDiscounts,
+        items: [
+          {
+            layananId: srv.id,
+            kecepatanId: spd.id,
+            beratAktualKg: srv.satuan === 'KG' ? Number(weightKg) : null,
+            jumlahItemTerima: Number(totalPieces) || 1,
+          },
+        ],
+        ...(paidAmount > 0 ? { pembayaranAwal: { jumlah: paidAmount, metode: payMethod } } : {}),
+      };
+
+      const idempKey = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+        const r = (Math.random() * 16) | 0;
+        return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+      });
+
+      const queue = await enqueueMutation({
+        idempotencyKey: idempKey,
+        path: '/outlet/orders',
+        method: 'POST',
+        body: orderPayload,
+        createdAt: new Date().toISOString(),
+      });
+      setPendingSyncCount(queue.length);
+
+      let savedOrderCode = 'DRAFT-LOCAL';
+      let savedQr = 'DRAFT-LOCAL';
+      const flushRes = await flushRetryQueue(async (item) => {
         try {
-          await apiCall(item.path, item.method, item.body, item.idempotencyKey);
+          const res = await apiCall<{ orderCode: string; qrPayload: string }>(
+            item.path,
+            item.method,
+            item.body,
+            item.idempotencyKey,
+          );
+          savedOrderCode = res.orderCode;
+          savedQr = res.qrPayload;
           return true;
         } catch {
           return false;
         }
       });
-      setPendingSyncCount(res.remaining);
+      setPendingSyncCount(flushRes.remaining);
+
+      const cust = customers.find((c) => c.id === selectedCustomerId);
+      const printable = {
+        outletName,
+        orderCode: savedOrderCode,
+        qrPayload: savedQr,
+        customerName: cust?.nama ?? 'Pelanggan',
+        cashierName: activeTeamNames.split(',')[0] ?? 'Kasir',
+        shiftName,
+        speedTag: spd.nama,
+        totalWeightKg: srv.satuan === 'KG' ? Number(weightKg) : null,
+        totalPieces: Number(totalPieces) || 1,
+        estimatedDoneText: `${spd.estimasiJam} jam`,
+        subtotal: totals.subtotal,
+        totalDiskon: totals.totalDiskon,
+        totalAkhir: totals.totalAkhir,
+        totalTerbayar: paidAmount,
+      };
+      setLastPrintPreview(`${formatReceiptText(printable)}\n\n${formatQrLabelText(printable)}`);
+      setPosMessage(`Order ${savedOrderCode} tersimpan ke database!`);
+      await loadOperationalData();
+    } catch (e) {
+      setPosMessage(e instanceof Error ? e.message : 'Gagal membuat order');
+    } finally {
+      setLoading(false);
     }
   }
 
-  async function handleQrScanned(code: string) {
-    await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setScannedOrderCode(code);
-    setScanStatusMsg(`Order ${code} terbaca. Siap hitung ulang Dikemas.`);
-  }
-
-  async function handleConfirmDikemas() {
-    const terima = Number(totalPieces) || 15;
-    const kemas = Number(recountQty);
-    if (kemas !== terima && !recountReason.trim()) {
+  async function handleLookupQr(code: string) {
+    if (!code.trim()) return;
+    setScanStatusMsg('');
+    try {
+      const data = await apiCall<NonNullable<typeof scannedOrder>>(`/outlet/orders/qr/${code.trim()}`, 'GET');
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setScannedOrder(data);
+      setRecountQty(String(data.items[0]?.jumlahItemTerima ?? 1));
+      setScanStatusMsg(`Order ${data.orderCode} ditemukan (${data.statusPengerjaan}).`);
+    } catch (e) {
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      setScanStatusMsg('Alasan selisih wajib diisi karena jumlah berbeda dari saat diterima.');
-      return;
+      setScanStatusMsg(e instanceof Error ? e.message : 'QR tidak ditemukan');
     }
-    await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setScanStatusMsg(`Order ${scannedOrderCode} dipindahkan ke DIKEMAS.`);
+  }
+
+  async function handleAdvanceStage() {
+    if (!scannedOrder || !scannedOrder.nextStage) return;
+    try {
+      const res = await apiCall<{ statusPengerjaan: string; hasItemDiscrepancy: boolean }>(
+        `/outlet/orders/${scannedOrder.id}/status`,
+        'PATCH',
+        {
+          version: scannedOrder.version,
+          keStatus: scannedOrder.nextStage.kode,
+          pegawaiId: primaryPegawaiId,
+          ...(scannedOrder.nextStage.wajibHitungUlang
+            ? {
+                hitungUlangItems: scannedOrder.items.map((it) => ({
+                  itemId: it.id,
+                  jumlahKemas: Number(recountQty),
+                  alasanSelisih: recountReason.trim() || null,
+                })),
+              }
+            : {}),
+        },
+      );
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setScanStatusMsg(
+        `Status pindah ke ${res.statusPengerjaan}${res.hasItemDiscrepancy ? ' (Peringatan selisih terkirim ke Owner)' : ''}.`,
+      );
+      setScannedOrder(null);
+      await loadOperationalData();
+    } catch (e) {
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      setScanStatusMsg(e instanceof Error ? e.message : 'Gagal memperbarui status');
+    }
+  }
+
+  async function handleSubmitOpname() {
+    setStokMsg('');
+    try {
+      const items = stockItems.map((s) => ({
+        bahanId: s.bahanId,
+        stokFisik: Number(opnameInputs[s.bahanId] ?? s.saldoQty),
+        alasan: 'Stock opname rutin',
+      }));
+      const res = await apiCall<{ totalNilaiSelisih: number }>('/outlet/stock-opname', 'POST', {
+        pegawaiId: primaryPegawaiId,
+        items,
+      });
+      setStokMsg(`Stock opname tersimpan ke DB. Selisih nilai: Rp ${res.totalNilaiSelisih.toLocaleString('id-ID')}`);
+      await loadOperationalData();
+    } catch (e) {
+      setStokMsg(e instanceof Error ? e.message : 'Gagal simpan opname');
+    }
+  }
+
+  async function handleCloseShift() {
+    setStokMsg('');
+    try {
+      const res = await apiCall<{ kasSistem: number; kasFisik: number; selisihKas: number }>('/outlet/shift/close', 'POST', {
+        kasFisik: Number(kasFisik) || 0,
+        ditutupOlehPegawaiId: primaryPegawaiId,
+      });
+      setStokMsg(
+        `Shift ditutup! Kas Sistem Rp ${res.kasSistem.toLocaleString('id-ID')}, Selisih Rp ${res.selisihKas.toLocaleString('id-ID')}.`,
+      );
+      setShiftOpen(false);
+      await loadShiftAndInitialData();
+    } catch (e) {
+      setStokMsg(e instanceof Error ? e.message : 'Gagal tutup shift');
+    }
   }
 
   if (!token) {
     return (
-      <SafeAreaView style={styles.screen}>
-        <ScrollView contentContainerStyle={styles.container}>
-          <View style={styles.card}>
-            <Text style={styles.title}>{BRAND_CONFIG.name} Pegawai</Text>
-            <Text style={styles.subtitle}>Device ID: {deviceId}</Text>
-            <Text style={styles.label}>Username Akun Bersama</Text>
-            <TextInput style={styles.input} value={username} onChangeText={setUsername} autoCapitalize="none" />
-            <Text style={styles.label}>Kata Sandi</Text>
-            <TextInput style={styles.input} value={password} onChangeText={setPassword} secureTextEntry />
-            {authError ? <Text style={styles.errorText}>{authError}</Text> : null}
-            <Pressable style={styles.primaryBtn} onPress={() => void handleOutletLogin()}>
-              <Text style={styles.primaryBtnText}>Masuk Perangkat Outlet</Text>
-            </Pressable>
-          </View>
-        </ScrollView>
+      <SafeAreaView style={[styles.screen, { paddingTop: TOP_SAFE_PADDING }]}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
+          <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+            <View style={styles.neuCard}>
+              <Text style={styles.title}>{BRAND_CONFIG.name} Pegawai</Text>
+              <Text style={styles.subtitle}>Device ID: {deviceId}</Text>
+              <Text style={styles.label}>Username Akun Bersama</Text>
+              <TextInput style={styles.neuInput} value={username} onChangeText={setUsername} autoCapitalize="none" />
+              <Text style={styles.label}>Kata Sandi</Text>
+              <TextInput style={styles.neuInput} value={password} onChangeText={setPassword} secureTextEntry />
+              {authError ? <Text style={styles.errorText}>{authError}</Text> : null}
+              <Pressable style={styles.primaryBtn} onPress={() => void handleOutletLogin()} disabled={loading}>
+                {loading ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryBtnText}>Masuk Perangkat Outlet</Text>}
+              </Pressable>
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </SafeAreaView>
     );
   }
 
   if (!shiftOpen) {
     return (
-      <SafeAreaView style={styles.screen}>
-        <ScrollView contentContainerStyle={styles.container}>
-          <View style={styles.card}>
-            <Text style={styles.title}>Buka Shift & Konfirmasi Tim</Text>
-            <Text style={styles.subtitle}>{outletName} | {shiftName}</Text>
-            <Text style={styles.bodyText}>Tim Terjadwal: Kasir (Rina), Pencuci (Budi), Penyetrika (Sari), Pengemas (Sari)</Text>
-            <Text style={styles.label}>Modal Awal Kas (Rp)</Text>
-            <TextInput style={styles.input} value={modalAwal} onChangeText={setModalAwal} keyboardType="numeric" />
-            <Pressable style={styles.primaryBtn} onPress={() => setShiftOpen(true)}>
-              <Text style={styles.primaryBtnText}>Konfirmasi Tim & Buka Shift</Text>
-            </Pressable>
-          </View>
-        </ScrollView>
+      <SafeAreaView style={[styles.screen, { paddingTop: TOP_SAFE_PADDING }]}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
+          <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+            <View style={styles.neuCard}>
+              <Text style={styles.title}>Buka Shift & Konfirmasi Tim</Text>
+              <Text style={styles.subtitle}>{outletName}</Text>
+              <Text style={styles.label}>Pilih Shift</Text>
+              <View style={styles.wrapRow}>
+                {availableShifts.map((s) => (
+                  <Pressable
+                    key={s.id}
+                    style={[styles.neuChip, selectedShiftId === s.id && styles.neuChipActive]}
+                    onPress={() => setSelectedShiftId(s.id)}
+                  >
+                    <Text style={selectedShiftId === s.id ? styles.chipActiveText : styles.chipText}>
+                      {s.nama} ({s.jamMulai.slice(0, 5)}-{s.jamSelesai.slice(0, 5)})
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+              <Text style={styles.label}>Susunan Tim Shift (Ketuk untuk ganti)</Text>
+              {positions.map((pos) => {
+                const currentPegId = teamAssignments[pos.id];
+                const currentPeg = allPegawai.find((p) => p.id === currentPegId);
+                return (
+                  <View key={pos.id} style={styles.teamRow}>
+                    <Text style={styles.bodyText}>{pos.nama}</Text>
+                    <Pressable
+                      style={styles.neuChipSmall}
+                      onPress={() => {
+                        const idx = allPegawai.findIndex((p) => p.id === currentPegId);
+                        const next = allPegawai[(idx + 1) % Math.max(1, allPegawai.length)];
+                        if (next) setTeamAssignments((prev) => ({ ...prev, [pos.id]: next.id }));
+                      }}
+                    >
+                      <Text style={styles.chipText}>{currentPeg?.nama ?? 'Pilih'}</Text>
+                    </Pressable>
+                  </View>
+                );
+              })}
+              <Text style={styles.label}>Modal Awal Kas (Rp)</Text>
+              <TextInput style={styles.neuInput} value={modalAwal} onChangeText={setModalAwal} keyboardType="numeric" />
+              {authError ? <Text style={styles.errorText}>{authError}</Text> : null}
+              <Pressable style={styles.primaryBtn} onPress={() => void handleOpenShift()} disabled={loading}>
+                {loading ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryBtnText}>Konfirmasi Tim & Buka Shift</Text>}
+              </Pressable>
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </SafeAreaView>
     );
   }
 
+  const filteredServices = catalog?.services.filter((s) => s.kategoriId === selectedCatId) ?? [];
+
   return (
-    <SafeAreaView style={styles.screen}>
-      {/* Permanent Status Header */}
+    <SafeAreaView style={[styles.screen, { paddingTop: TOP_SAFE_PADDING }]}>
+      {/* Neumorphic Permanent Header (2 Clean Rows, Never Overlaps Status Bar) */}
       <View style={styles.header}>
-        <View>
-          <Text style={styles.headerTitle}>{outletName} | {shiftName}</Text>
-          <Text style={styles.headerSub}>Tim: Rina, Budi, Sari</Text>
+        <View style={styles.headerTopRow}>
+          <Text style={styles.headerTitle}>{outletName}</Text>
+          <View style={styles.syncPill}>
+            <Text style={styles.syncBadge}>
+              {pendingSyncCount > 0 ? `Antrean Sync (${pendingSyncCount})` : 'Tersinkron DB'}
+            </Text>
+          </View>
         </View>
-        <Text style={styles.syncBadge}>
-          {pendingSyncCount > 0 ? `Antrean Sync (${pendingSyncCount})` : 'Draf Tersinkron'}
+        <Text style={styles.headerSub} numberOfLines={1}>
+          {shiftName} | {activeTeamNames}
         </Text>
       </View>
 
-      <ScrollView contentContainerStyle={styles.container}>
-        {activeTab === 'kasir' && (
-          <View style={styles.sectionGap}>
-            <View style={styles.card}>
-              <Text style={styles.label}>Pelanggan</Text>
-              <TextInput style={styles.input} value={customerName} onChangeText={setCustomerName} />
-              <View style={styles.rowGap}>
-                <Pressable
-                  style={[styles.chip, activeNumpad === 'weight' && styles.chipActive]}
-                  onPress={() => setActiveNumpad('weight')}
-                >
-                  <Text style={activeNumpad === 'weight' ? styles.chipActiveText : styles.chipText}>
-                    Berat: {weightKg} kg
-                  </Text>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
+        <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+          {activeTab === 'kasir' && catalog && (
+            <View style={styles.sectionGap}>
+              {/* Pelanggan */}
+              <View style={styles.neuCard}>
+                <Text style={styles.label}>Pelanggan</Text>
+                <TextInput
+                  style={styles.neuInput}
+                  placeholder="Cari nama atau no HP..."
+                  value={customerSearch}
+                  onChangeText={setCustomerSearch}
+                />
+                <View style={styles.wrapRow}>
+                  {customers
+                    .filter(
+                      (c) =>
+                        !customerSearch ||
+                        c.nama.toLowerCase().includes(customerSearch.toLowerCase()) ||
+                        c.noHp.includes(customerSearch),
+                    )
+                    .slice(0, 5)
+                    .map((c) => (
+                      <Pressable
+                        key={c.id}
+                        style={[styles.neuChip, selectedCustomerId === c.id && styles.neuChipActive]}
+                        onPress={() => setSelectedCustomerId(c.id)}
+                      >
+                        <Text style={selectedCustomerId === c.id ? styles.chipActiveText : styles.chipText}>
+                          {c.nama}
+                        </Text>
+                      </Pressable>
+                    ))}
+                </View>
+                <View style={styles.rowGap}>
+                  <TextInput
+                    style={[styles.neuInput, { flex: 1 }]}
+                    placeholder="Pelanggan baru (Nama)"
+                    value={newCustName}
+                    onChangeText={setNewCustName}
+                  />
+                  <TextInput
+                    style={[styles.neuInput, { flex: 1 }]}
+                    placeholder="No. HP"
+                    value={newCustPhone}
+                    onChangeText={setNewCustPhone}
+                    keyboardType="phone-pad"
+                  />
+                </View>
+                <Pressable style={styles.neuSecondaryBtn} onPress={() => void handleAddCustomer()}>
+                  <Text style={styles.secondaryBtnText}>+ Daftarkan Pelanggan Baru</Text>
                 </Pressable>
-                <Pressable
-                  style={[styles.chip, activeNumpad === 'pieces' && styles.chipActive]}
-                  onPress={() => setActiveNumpad('pieces')}
-                >
-                  <Text style={activeNumpad === 'pieces' ? styles.chipActiveText : styles.chipText}>
-                    Total Potong: {totalPieces} pcs
-                  </Text>
+              </View>
+
+              {/* Kategori, Layanan, Kecepatan */}
+              <View style={styles.neuCard}>
+                <Text style={styles.label}>Kategori & Layanan</Text>
+                <View style={styles.wrapRow}>
+                  {catalog.categories.map((cat) => (
+                    <Pressable
+                      key={cat.id}
+                      style={[styles.neuChip, selectedCatId === cat.id && styles.neuChipActive]}
+                      onPress={() => {
+                        setSelectedCatId(cat.id);
+                        const first = catalog.services.find((s) => s.kategoriId === cat.id);
+                        if (first) setSelectedServiceId(first.id);
+                      }}
+                    >
+                      <Text style={selectedCatId === cat.id ? styles.chipActiveText : styles.chipText}>{cat.nama}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <View style={styles.wrapRow}>
+                  {filteredServices.map((srv) => (
+                    <Pressable
+                      key={srv.id}
+                      style={[styles.neuChip, selectedServiceId === srv.id && styles.neuChipActive]}
+                      onPress={() => setSelectedServiceId(srv.id)}
+                    >
+                      <Text style={selectedServiceId === srv.id ? styles.chipActiveText : styles.chipText}>{srv.nama}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <Text style={styles.label}>Kecepatan</Text>
+                <View style={styles.wrapRow}>
+                  {catalog.speeds.map((spd) => (
+                    <Pressable
+                      key={spd.id}
+                      style={[styles.neuChip, selectedSpeedId === spd.id && styles.neuChipActive]}
+                      onPress={() => setSelectedSpeedId(spd.id)}
+                    >
+                      <Text style={selectedSpeedId === spd.id ? styles.chipActiveText : styles.chipText}>{spd.nama}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+
+                <View style={styles.rowGap}>
+                  <Pressable
+                    style={[styles.neuChip, activeNumpad === 'weight' && styles.neuChipActive]}
+                    onPress={() => setActiveNumpad('weight')}
+                  >
+                    <Text style={activeNumpad === 'weight' ? styles.chipActiveText : styles.chipText}>
+                      Berat: {weightKg} kg
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    style={[styles.neuChip, activeNumpad === 'pieces' && styles.neuChipActive]}
+                    onPress={() => setActiveNumpad('pieces')}
+                  >
+                    <Text style={activeNumpad === 'pieces' ? styles.chipActiveText : styles.chipText}>
+                      Total Potong: {totalPieces} pcs
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+
+              <OnScreenNumpad
+                label={activeNumpad === 'weight' ? 'Input Berat Timbangan (kg)' : 'Input Total Jumlah Potong (pcs)'}
+                value={activeNumpad === 'weight' ? weightKg : totalPieces}
+                unit={activeNumpad === 'weight' ? 'kg' : 'pcs'}
+                allowDecimal={activeNumpad === 'weight'}
+                onChange={(v) => (activeNumpad === 'weight' ? setWeightKg(v) : setTotalPieces(v))}
+              />
+
+              {/* Diskon & Pembayaran */}
+              <View style={styles.neuCard}>
+                <Text style={styles.label}>Diskon Preset Owner</Text>
+                <View style={styles.wrapRow}>
+                  {catalog.discounts.map((d) => {
+                    const active = selectedDiscounts.includes(d.id);
+                    return (
+                      <Pressable
+                        key={d.id}
+                        style={[styles.neuChip, active && styles.neuChipActive]}
+                        onPress={() =>
+                          setSelectedDiscounts((prev) =>
+                            prev.includes(d.id) ? prev.filter((x) => x !== d.id) : [...prev, d.id],
+                          )
+                        }
+                      >
+                        <Text style={active ? styles.chipActiveText : styles.chipText}>{d.nama}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                <Text style={styles.label}>Pembayaran</Text>
+                <View style={styles.rowGap}>
+                  {(['LUNAS', 'DP', 'NANTI'] as const).map((m) => (
+                    <Pressable
+                      key={m}
+                      style={[styles.neuChip, payMode === m && styles.neuChipActive]}
+                      onPress={() => setPayMode(m)}
+                    >
+                      <Text style={payMode === m ? styles.chipActiveText : styles.chipText}>{m}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <View style={styles.rowGap}>
+                  {(['TUNAI', 'TRANSFER', 'QRIS'] as const).map((m) => (
+                    <Pressable
+                      key={m}
+                      style={[styles.neuChip, payMethod === m && styles.neuChipActive]}
+                      onPress={() => setPayMethod(m)}
+                    >
+                      <Text style={payMethod === m ? styles.chipActiveText : styles.chipText}>{m}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+
+                {posMessage ? <Text style={styles.bodyText}>{posMessage}</Text> : null}
+                <Pressable style={styles.primaryBtn} onPress={() => void handleCreateOrder()} disabled={loading}>
+                  {loading ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryBtnText}>Simpan Order & Cetak Nota QR</Text>}
+                </Pressable>
+                {lastPrintPreview ? <Text style={styles.monoBox}>{lastPrintPreview}</Text> : null}
+              </View>
+            </View>
+          )}
+
+          {activeTab === 'scan' && (
+            <View style={styles.sectionGap}>
+              <View style={styles.neuCard}>
+                <Text style={styles.title}>Scan QR & Hitung Ulang Dikemas</Text>
+                {permission?.granted ? (
+                  <View style={styles.cameraBox}>
+                    <CameraView
+                      style={StyleSheet.absoluteFill}
+                      barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+                      onBarcodeScanned={({ data }) => {
+                        if (!scannedOrder || scannedOrder.orderCode !== data) {
+                          void handleLookupQr(data);
+                        }
+                      }}
+                    />
+                  </View>
+                ) : (
+                  <Pressable style={styles.neuSecondaryBtn} onPress={() => void requestPermission()}>
+                    <Text style={styles.secondaryBtnText}>Aktifkan Kamera QR</Text>
+                  </Pressable>
+                )}
+                <Text style={styles.label}>Cari QR / Kode Order Manual</Text>
+                <View style={styles.rowGap}>
+                  <TextInput
+                    style={[styles.neuInput, { flex: 1 }]}
+                    placeholder="OUT1-20261203-0001-XX"
+                    value={qrInput}
+                    onChangeText={setQrInput}
+                  />
+                  <Pressable style={styles.neuChipActive} onPress={() => void handleLookupQr(qrInput)}>
+                    <Text style={styles.chipActiveText}>Cari</Text>
+                  </Pressable>
+                </View>
+                {scanStatusMsg ? <Text style={styles.bodyText}>{scanStatusMsg}</Text> : null}
+              </View>
+
+              {scannedOrder && (
+                <>
+                  {scannedOrder.nextStage?.wajibHitungUlang && (
+                    <OnScreenNumpad
+                      label={`Hitung Ulang Item (Terima: ${scannedOrder.items[0]?.jumlahItemTerima ?? 0} pcs)`}
+                      value={recountQty}
+                      unit="pcs"
+                      onChange={setRecountQty}
+                    />
+                  )}
+                  <View style={styles.neuCard}>
+                    <Text style={styles.title}>{scannedOrder.orderCode}</Text>
+                    <Text style={styles.bodyText}>Status Saat Ini: {scannedOrder.statusPengerjaan}</Text>
+                    {scannedOrder.nextStage?.wajibHitungUlang && (
+                      <>
+                        <Text style={styles.label}>Alasan Selisih (Wajib jika berbeda)</Text>
+                        <TextInput
+                          style={styles.neuInput}
+                          placeholder="Contoh: Tertinggal di setrika"
+                          value={recountReason}
+                          onChangeText={setRecountReason}
+                        />
+                      </>
+                    )}
+                    {scannedOrder.nextStage ? (
+                      <Pressable style={styles.primaryBtn} onPress={() => void handleAdvanceStage()}>
+                        <Text style={styles.primaryBtnText}>
+                          Konfirmasi & Pindah ke {scannedOrder.nextStage.kode}
+                        </Text>
+                      </Pressable>
+                    ) : (
+                      <Text style={styles.bodyText}>Order sudah mencapai tahap akhir.</Text>
+                    )}
+                  </View>
+                </>
+              )}
+            </View>
+          )}
+
+          {activeTab === 'antrean' && (
+            <View style={styles.sectionGap}>
+              <View style={styles.neuCard}>
+                <View style={styles.headerTopRow}>
+                  <Text style={styles.title}>Antrean Produksi ({queueOrders.length})</Text>
+                  <Pressable style={styles.neuChipSmall} onPress={() => void loadOperationalData()}>
+                    <Text style={styles.chipText}>Muat Ulang</Text>
+                  </Pressable>
+                </View>
+                {queueOrders.length === 0 ? (
+                  <Text style={styles.subtitle}>Belum ada order aktif di outlet ini.</Text>
+                ) : (
+                  queueOrders.map((ord) => (
+                    <View key={ord.id} style={styles.queueItem}>
+                      <View style={styles.headerTopRow}>
+                        <Text style={styles.bodyText}>{ord.orderCode}</Text>
+                        <Text style={styles.syncBadge}>{ord.statusPengerjaan}</Text>
+                      </View>
+                      <Text style={styles.subtitle}>
+                        {ord.statusBayar} | Total Rp {ord.totalAkhir.toLocaleString('id-ID')}
+                      </Text>
+                      <View style={styles.rowGap}>
+                        <Pressable
+                          style={styles.neuChip}
+                          onPress={() =>
+                            void Linking.openURL(
+                              `https://wa.me/?text=${encodeURIComponent(`Halo, cucian ${ord.orderCode} sudah siap diambil di ${outletName}.`)}`,
+                            )
+                          }
+                        >
+                          <Text style={styles.chipText}>WhatsApp</Text>
+                        </Pressable>
+                        <Pressable
+                          style={styles.neuChipActive}
+                          onPress={() => {
+                            setQrInput(ord.qrPayload);
+                            setActiveTab('scan');
+                            void handleLookupQr(ord.qrPayload);
+                          }}
+                        >
+                          <Text style={styles.chipActiveText}>Proses</Text>
+                        </Pressable>
+                      </View>
+                    </View>
+                  ))
+                )}
+              </View>
+            </View>
+          )}
+
+          {activeTab === 'stok' && (
+            <View style={styles.sectionGap}>
+              <View style={styles.neuCard}>
+                <Text style={styles.title}>Stock Opname (Tanpa Toleransi)</Text>
+                {stockItems.map((it) => (
+                  <View key={it.bahanId} style={styles.sectionGap}>
+                    <Text style={styles.label}>
+                      {it.nama} (Sistem: {it.saldoQty} {it.satuan})
+                    </Text>
+                    <TextInput
+                      style={styles.neuInput}
+                      value={opnameInputs[it.bahanId] ?? ''}
+                      onChangeText={(v) => setOpnameInputs((prev) => ({ ...prev, [it.bahanId]: v }))}
+                      keyboardType="decimal-pad"
+                    />
+                  </View>
+                ))}
+                <Pressable style={styles.primaryBtn} onPress={() => void handleSubmitOpname()}>
+                  <Text style={styles.primaryBtnText}>Simpan Hasil Stock Opname</Text>
+                </Pressable>
+              </View>
+
+              <View style={styles.neuCard}>
+                <Text style={styles.title}>Tutup Shift (Tanpa Toleransi)</Text>
+                <Text style={styles.label}>Kas Fisik di Laci (Rp)</Text>
+                <TextInput style={styles.neuInput} value={kasFisik} onChangeText={setKasFisik} keyboardType="numeric" />
+                {stokMsg ? <Text style={styles.bodyText}>{stokMsg}</Text> : null}
+                <Pressable style={styles.primaryBtn} onPress={() => void handleCloseShift()}>
+                  <Text style={styles.primaryBtnText}>Tutup Shift Sekarang</Text>
                 </Pressable>
               </View>
             </View>
+          )}
+        </ScrollView>
+      </KeyboardAvoidingView>
 
-            <OnScreenNumpad
-              label={activeNumpad === 'weight' ? 'Input Berat Timbangan (kg)' : 'Input Total Jumlah Potong (pcs)'}
-              value={activeNumpad === 'weight' ? weightKg : totalPieces}
-              unit={activeNumpad === 'weight' ? 'kg' : 'pcs'}
-              allowDecimal={activeNumpad === 'weight'}
-              onChange={(v) => (activeNumpad === 'weight' ? setWeightKg(v) : setTotalPieces(v))}
-            />
-
-            <View style={styles.card}>
-              <Pressable
-                style={[styles.chip, selectedDiscounts.includes('10pct') && styles.chipActive]}
-                onPress={() =>
-                  setSelectedDiscounts((prev) =>
-                    prev.includes('10pct') ? prev.filter((x) => x !== '10pct') : [...prev, '10pct'],
-                  )
-                }
-              >
-                <Text style={selectedDiscounts.includes('10pct') ? styles.chipActiveText : styles.chipText}>
-                  Diskon Preset: Promo 10%
-                </Text>
-              </Pressable>
-              <Pressable style={styles.primaryBtn} onPress={() => void handleCreateOrder()}>
-                <Text style={styles.primaryBtnText}>Simpan & Cetak Nota + Label QR</Text>
-              </Pressable>
-              {lastPrintPreview ? <Text style={styles.monoBox}>{lastPrintPreview}</Text> : null}
-            </View>
-          </View>
-        )}
-
-        {activeTab === 'scan' && (
-          <View style={styles.sectionGap}>
-            <View style={styles.card}>
-              <Text style={styles.title}>Scan QR & Hitung Ulang Dikemas</Text>
-              {permission?.granted ? (
-                <View style={styles.cameraBox}>
-                  <CameraView
-                    style={StyleSheet.absoluteFill}
-                    barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-                    onBarcodeScanned={({ data }) => void handleQrScanned(data)}
-                  />
-                </View>
-              ) : (
-                <Pressable style={styles.secondaryBtn} onPress={() => void requestPermission()}>
-                  <Text style={styles.secondaryBtnText}>Aktifkan Kamera QR</Text>
-                </Pressable>
-              )}
-              <Text style={styles.label}>Cari Nomor Order Manual (Cadangan)</Text>
-              <TextInput style={styles.input} value={scannedOrderCode} onChangeText={setScannedOrderCode} />
-            </View>
-
-            <OnScreenNumpad
-              label={`Hitung Ulang Item (Terima: ${totalPieces} pcs)`}
-              value={recountQty}
-              unit="pcs"
-              onChange={setRecountQty}
-            />
-
-            <View style={styles.card}>
-              <Text style={styles.label}>Alasan Selisih (Wajib jika beda dari {totalPieces} pcs)</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Contoh: Tertinggal di rak setrika"
-                value={recountReason}
-                onChangeText={setRecountReason}
-              />
-              {scanStatusMsg ? <Text style={styles.bodyText}>{scanStatusMsg}</Text> : null}
-              <Pressable style={styles.primaryBtn} onPress={() => void handleConfirmDikemas()}>
-                <Text style={styles.primaryBtnText}>Konfirmasi & Pindah ke Dikemas</Text>
-              </Pressable>
-            </View>
-          </View>
-        )}
-
-        {activeTab === 'antrean' && (
-          <View style={styles.card}>
-            <Text style={styles.title}>Antrean & Belum Diambil (1x24 Jam)</Text>
-            <Text style={styles.bodyText}>Order {scannedOrderCode} - Siap Diambil (Express)</Text>
-            <Pressable
-              style={styles.primaryBtn}
-              onPress={() =>
-                void Linking.openURL(
-                  `https://wa.me/628123456789?text=${encodeURIComponent('Halo, cucian Anda di LaundryKu sudah siap diambil.')}`,
-                )
-              }
-            >
-              <Text style={styles.primaryBtnText}>Kirim Pengingat WhatsApp</Text>
-            </Pressable>
-          </View>
-        )}
-
-        {activeTab === 'stok' && (
-          <View style={styles.sectionGap}>
-            <View style={styles.card}>
-              <Text style={styles.title}>Stock Opname (Tanpa Toleransi)</Text>
-              <Text style={styles.label}>Deterjen Cair (Stok Sistem: 20 L)</Text>
-              <TextInput style={styles.input} value={opnameDetergen} onChangeText={setOpnameDetergen} keyboardType="decimal-pad" />
-              <Text style={styles.bodyText}>
-                Selisih: {(Number(opnameDetergen || 0) - 20).toFixed(1)} L
-              </Text>
-            </View>
-            <View style={styles.card}>
-              <Text style={styles.title}>Tutup Shift (Tanpa Toleransi)</Text>
-              <Text style={styles.label}>Kas Fisik di Laci (Rp)</Text>
-              <TextInput style={styles.input} value={kasFisik} onChangeText={setKasFisik} keyboardType="numeric" />
-              {shiftResultMsg ? <Text style={styles.bodyText}>{shiftResultMsg}</Text> : null}
-              <Pressable
-                style={styles.primaryBtn}
-                onPress={() => {
-                  setShiftResultMsg('Shift ditutup. Selisih kas dilaporkan ke Owner.');
-                  setShiftOpen(false);
-                }}
-              >
-                <Text style={styles.primaryBtnText}>Tutup Shift Sekarang</Text>
-              </Pressable>
-            </View>
-          </View>
-        )}
-      </ScrollView>
-
-      {/* Bottom Tab Navigation (4 Tabs, >=48dp touch target) */}
+      {/* Neumorphic Bottom Tab Bar with safe bottom padding */}
       <View style={styles.tabBar}>
         {(
           [
@@ -394,111 +954,187 @@ export default function App() {
             ['antrean', 'Antrean'],
             ['stok', 'Stok & Shift'],
           ] as Array<[TabKey, string]>
-        ).map(([key, label]) => (
-          <Pressable
-            key={key}
-            style={[styles.tabItem, activeTab === key && styles.tabItemActive]}
-            onPress={() => setActiveTab(key)}
-          >
-            <Text style={activeTab === key ? styles.tabTextActive : styles.tabText}>{label}</Text>
-          </Pressable>
-        ))}
+        ).map(([key, label]) => {
+          const active = activeTab === key;
+          return (
+            <Pressable
+              key={key}
+              style={[styles.tabItem, active && styles.tabItemActive]}
+              onPress={() => setActiveTab(key)}
+            >
+              <Text style={active ? styles.tabTextActive : styles.tabText}>{label}</Text>
+            </Pressable>
+          );
+        })}
       </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F8FAFC' },
+  screen: { flex: 1, backgroundColor: '#E8EEF5' },
   header: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#E8EEF5',
+    paddingHorizontal: 18,
+    paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    borderBottomColor: '#CBD5E1',
+    gap: 4,
   },
-  headerTitle: { fontSize: 14, fontWeight: '700', color: '#18181B' },
-  headerSub: { fontSize: 12, color: '#64748B' },
-  syncBadge: { fontSize: 12, fontWeight: '600', color: '#0F766E' },
-  container: { padding: 16, gap: 12 },
-  sectionGap: { gap: 12 },
-  card: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+  headerTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  headerTitle: { fontSize: 15, fontWeight: '700', color: '#1E293B', flexShrink: 1 },
+  headerSub: { fontSize: 12, color: '#475569' },
+  syncPill: {
+    backgroundColor: '#DDE5EE',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
     borderRadius: 12,
-    padding: 16,
-    gap: 10,
-  },
-  title: { fontSize: 18, fontWeight: '700', color: '#18181B' },
-  subtitle: { fontSize: 13, color: '#64748B' },
-  bodyText: { fontSize: 14, color: '#18181B' },
-  label: { fontSize: 13, fontWeight: '600', color: '#18181B' },
-  input: {
-    minHeight: 48,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 8,
-    paddingHorizontal: 12,
+    borderColor: '#FFFFFF',
+  },
+  syncBadge: { fontSize: 11, fontWeight: '700', color: '#0F766E' },
+  container: { padding: 18, paddingBottom: 160, gap: 16 },
+  sectionGap: { gap: 14 },
+  neuCard: {
+    backgroundColor: '#E8EEF5',
+    borderRadius: 20,
+    padding: 18,
+    gap: 12,
+    borderWidth: 1,
+    borderColor: '#FFFFFF',
+    shadowColor: '#94A3B8',
+    shadowOffset: { width: 6, height: 6 },
+    shadowOpacity: 0.45,
+    shadowRadius: 10,
+    elevation: 6,
+  },
+  title: { fontSize: 18, fontWeight: '700', color: '#1E293B' },
+  subtitle: { fontSize: 13, color: '#475569' },
+  bodyText: { fontSize: 14, fontWeight: '600', color: '#1E293B' },
+  label: { fontSize: 13, fontWeight: '700', color: '#334155' },
+  neuInput: {
+    minHeight: 48,
+    borderRadius: 14,
+    paddingHorizontal: 14,
     fontSize: 15,
-    color: '#18181B',
-    backgroundColor: '#F8FAFC',
-  },
-  rowGap: { flexDirection: 'row', gap: 8 },
-  chip: {
-    flex: 1,
-    minHeight: 48,
-    borderRadius: 8,
+    color: '#1E293B',
+    backgroundColor: '#DDE5EE',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#CBD5E1',
+  },
+  rowGap: { flexDirection: 'row', gap: 10 },
+  wrapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  teamRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4 },
+  neuChip: {
+    minHeight: 44,
+    borderRadius: 14,
+    backgroundColor: '#E8EEF5',
+    borderWidth: 1,
+    borderColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 10,
+    paddingHorizontal: 14,
+    shadowColor: '#94A3B8',
+    shadowOffset: { width: 3, height: 3 },
+    shadowOpacity: 0.35,
+    shadowRadius: 4,
+    elevation: 3,
   },
-  chipActive: { borderColor: '#0F766E', backgroundColor: '#0F766E' },
-  chipText: { fontSize: 14, fontWeight: '600', color: '#18181B' },
-  chipActiveText: { fontSize: 14, fontWeight: '600', color: '#FFFFFF' },
+  neuChipSmall: {
+    minHeight: 38,
+    borderRadius: 12,
+    backgroundColor: '#E8EEF5',
+    borderWidth: 1,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    elevation: 3,
+  },
+  neuChipActive: {
+    minHeight: 44,
+    borderRadius: 14,
+    backgroundColor: '#0F766E',
+    borderWidth: 1,
+    borderColor: '#14B8A6',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    elevation: 4,
+  },
+  chipText: { fontSize: 13, fontWeight: '600', color: '#1E293B' },
+  chipActiveText: { fontSize: 13, fontWeight: '700', color: '#FFFFFF' },
   primaryBtn: {
     minHeight: 52,
-    borderRadius: 8,
+    borderRadius: 16,
     backgroundColor: '#0F766E',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 16,
+    shadowColor: '#0F766E',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 6,
+    elevation: 5,
   },
   primaryBtnText: { fontSize: 15, fontWeight: '700', color: '#FFFFFF' },
-  secondaryBtn: {
+  neuSecondaryBtn: {
     minHeight: 48,
-    borderRadius: 8,
+    borderRadius: 14,
+    backgroundColor: '#E8EEF5',
     borderWidth: 1,
-    borderColor: '#0F766E',
+    borderColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
+    elevation: 3,
   },
-  secondaryBtnText: { fontSize: 14, fontWeight: '600', color: '#0F766E' },
-  errorText: { fontSize: 13, color: '#B91C1C' },
-  cameraBox: { height: 180, borderRadius: 8, overflow: 'hidden', backgroundColor: '#18181B' },
+  secondaryBtnText: { fontSize: 14, fontWeight: '700', color: '#0F766E' },
+  errorText: { fontSize: 13, fontWeight: '600', color: '#B91C1C' },
+  cameraBox: { height: 200, borderRadius: 16, overflow: 'hidden', backgroundColor: '#1E293B' },
+  queueItem: {
+    backgroundColor: '#DDE5EE',
+    borderRadius: 14,
+    padding: 12,
+    gap: 6,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+  },
   monoBox: {
     fontFamily: 'monospace',
     fontSize: 12,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#DDE5EE',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 8,
-    padding: 10,
-    color: '#18181B',
+    borderColor: '#CBD5E1',
+    borderRadius: 14,
+    padding: 12,
+    color: '#1E293B',
   },
   tabBar: {
     flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#E8EEF5',
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 22,
+    gap: 8,
     borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
+    borderTopColor: '#FFFFFF',
+    elevation: 10,
   },
-  tabItem: { flex: 1, minHeight: 54, alignItems: 'center', justifyContent: 'center' },
-  tabItemActive: { borderTopWidth: 2, borderTopColor: '#0F766E' },
-  tabText: { fontSize: 12, fontWeight: '600', color: '#64748B' },
-  tabTextActive: { fontSize: 12, fontWeight: '700', color: '#0F766E' },
+  tabItem: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#E8EEF5',
+    borderWidth: 1,
+    borderColor: '#FFFFFF',
+    elevation: 2,
+  },
+  tabItemActive: {
+    backgroundColor: '#0F766E',
+    borderColor: '#14B8A6',
+  },
+  tabText: { fontSize: 12, fontWeight: '600', color: '#475569' },
+  tabTextActive: { fontSize: 12, fontWeight: '700', color: '#FFFFFF' },
 });
