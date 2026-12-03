@@ -1,0 +1,14 @@
+{
+  "name": "laundryku-monorepo",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "test:domain": "npm --workspace=@laundryku/domain test",
+    "test:api": "npm --workspace=@laundryku/api test",
+    "build:web": "npm --workspace=@laundryku/web run build",
+    "typecheck:mobile": "npm --workspace=@laundryku/mobile run typecheck"
+  }
+}

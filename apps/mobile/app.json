@@ -1,0 +1,22 @@
+{
+  "expo": {
+    "name": "LaundryKu Pegawai",
+    "slug": "laundryku-pegawai",
+    "version": "1.0.0",
+    "orientation": "default",
+    "platforms": ["android"],
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "enabled": true,
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0,
+      "url": "https://laundryku-api.vercel.app/api/v1/ota/manifest"
+    },
+    "android": {
+      "package": "id.laundryku.pegawai",
+      "permissions": ["CAMERA", "BLUETOOTH", "BLUETOOTH_CONNECT", "BLUETOOTH_SCAN"]
+    }
+  }
+}

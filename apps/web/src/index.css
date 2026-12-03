@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #F8FAFC;
+  --bg-surface: #FFFFFF;
+  --text-primary: #18181B;
+  --text-secondary: #64748B;
+  --border-hairline: #E2E8F0;
+  --accent-primary: #0F766E;
+  --status-success: #15803D;
+  --status-warning: #B45309;
+  --status-danger: #B91C1C;
+}
+
+.dark {
+  --bg-canvas: #0F172A;
+  --bg-surface: #1E293B;
+  --text-primary: #F8FAFC;
+  --text-secondary: #94A3B8;
+  --border-hairline: #334155;
+  --accent-primary: #14B8A6;
+  --status-success: #22C55E;
+  --status-warning: #F59E0B;
+  --status-danger: #EF4444;
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: 'Geist', sans-serif;
+  margin: 0;
+}
+
+.font-mono-data {
+  font-family: 'Geist Mono', monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+button, a[href], select {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: not-allowed;
+}
