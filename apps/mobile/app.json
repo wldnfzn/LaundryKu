@@ -12,7 +12,7 @@
       "enabled": true,
       "checkAutomatically": "ON_LOAD",
       "fallbackToCacheTimeout": 0,
-      "url": "https://laundryku-api.vercel.app/api/v1/ota/manifest"
+      "url": "https://laundryku-pearl.vercel.app/api/v1/ota/manifest"
     },
     "android": {
       "package": "id.laundryku.pegawai",

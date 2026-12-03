@@ -24,7 +24,7 @@ import { formatQrLabelText, formatReceiptText } from './src/lib/thermalFormatter
 
 type TabKey = 'kasir' | 'scan' | 'antrean' | 'stok';
 
-const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? 'https://laundryku-api.vercel.app/api/v1';
+const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? 'https://laundryku-pearl.vercel.app/api/v1';
 
 export default function App() {
   const [deviceId] = useState('ANDR-TAB-OUT1-001');
