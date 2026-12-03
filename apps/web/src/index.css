@@ -1,27 +1,35 @@
 @import "tailwindcss";
 
 :root {
-  --bg-canvas: #F8FAFC;
-  --bg-surface: #FFFFFF;
-  --text-primary: #18181B;
-  --text-secondary: #64748B;
-  --border-hairline: #E2E8F0;
+  --bg-canvas: #E8EEF5;
+  --bg-surface: #E8EEF5;
+  --bg-inset: #DDE5EE;
+  --text-primary: #1E293B;
+  --text-secondary: #475569;
+  --border-hairline: rgba(255, 255, 255, 0.75);
   --accent-primary: #0F766E;
   --status-success: #15803D;
   --status-warning: #B45309;
   --status-danger: #B91C1C;
+  --neu-shadow: 7px 7px 14px #C5D0DF, -7px -7px 14px #FFFFFF;
+  --neu-shadow-sm: 4px 4px 8px #C5D0DF, -4px -4px 8px #FFFFFF;
+  --neu-inset: inset 3px 3px 6px #C5D0DF, inset -3px -3px 6px #FFFFFF;
 }
 
 .dark {
-  --bg-canvas: #0F172A;
-  --bg-surface: #1E293B;
-  --text-primary: #F8FAFC;
+  --bg-canvas: #1B2330;
+  --bg-surface: #1B2330;
+  --bg-inset: #151C27;
+  --text-primary: #F1F5F9;
   --text-secondary: #94A3B8;
-  --border-hairline: #334155;
+  --border-hairline: rgba(255, 255, 255, 0.06);
   --accent-primary: #14B8A6;
   --status-success: #22C55E;
   --status-warning: #F59E0B;
   --status-danger: #EF4444;
+  --neu-shadow: 7px 7px 14px #111720, -7px -7px 14px #253042;
+  --neu-shadow-sm: 4px 4px 8px #111720, -4px -4px 8px #253042;
+  --neu-inset: inset 3px 3px 6px #111720, inset -3px -3px 6px #253042;
 }
 
 body {
@@ -29,6 +37,24 @@ body {
   color: var(--text-primary);
   font-family: 'Geist', sans-serif;
   margin: 0;
+}
+
+.neu-card {
+  background-color: var(--bg-surface);
+  box-shadow: var(--neu-shadow);
+  border: 1px solid var(--border-hairline);
+}
+
+.neu-btn {
+  background-color: var(--bg-surface);
+  box-shadow: var(--neu-shadow-sm);
+  border: 1px solid var(--border-hairline);
+}
+
+.neu-input {
+  background-color: var(--bg-inset);
+  box-shadow: var(--neu-inset);
+  border: 1px solid var(--border-hairline);
 }
 
 .font-mono-data {

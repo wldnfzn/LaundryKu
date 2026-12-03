@@ -229,7 +229,7 @@ export default function App() {
   if (!authed) {
     return (
       <main className="min-h-screen flex items-center justify-center p-6">
-        <div className="w-full max-w-md rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-8">
+        <div className="w-full max-w-md rounded-2xl neu-card p-8">
           <h1 className="text-2xl font-bold tracking-tight">{BRAND_CONFIG.name}</h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">Pusat Kontrol Owner (3 Outlet)</p>
           <form onSubmit={handleLogin} className="mt-6 space-y-4">
@@ -241,7 +241,7 @@ export default function App() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                className="w-full rounded-xl neu-input px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]"
               />
             </div>
             <div>
@@ -252,14 +252,14 @@ export default function App() {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                className="w-full rounded-xl neu-input px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]"
               />
             </div>
             {loginError && <p role="alert" className="text-sm text-[var(--status-danger)]">{loginError}</p>}
             <button
               type="submit"
               disabled={loggingIn}
-              className="w-full rounded-lg bg-[var(--accent-primary)] px-4 py-2.5 text-sm font-semibold text-white"
+              className="w-full rounded-xl bg-[var(--accent-primary)] px-4 py-3 text-sm font-semibold text-white shadow-md"
             >
               {loggingIn ? 'Memproses...' : 'Masuk ke Panel Owner'}
             </button>
@@ -310,7 +310,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
-              className="md:hidden rounded-lg border border-[var(--border-hairline)] px-3 py-1.5 text-sm"
+              className="md:hidden rounded-xl neu-btn px-3 py-1.5 text-sm"
             >
               Menu
             </button>
@@ -319,7 +319,7 @@ export default function App() {
               id="outlet-filter"
               value={selectedOutletId}
               onChange={(e) => setSelectedOutletId(e.target.value)}
-              className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-1.5 text-sm"
+              className="rounded-xl neu-input px-3 py-1.5 text-sm"
             >
               <option value="">Semua Outlet (3 Cabang)</option>
               {outlets.map((o) => (
@@ -331,7 +331,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setDark((d) => !d)}
-              className="rounded-lg border border-[var(--border-hairline)] px-3 py-1.5 text-sm font-medium"
+              className="rounded-xl neu-btn px-3 py-1.5 text-sm font-medium"
             >
               {dark ? 'Mode Terang' : 'Mode Gelap'}
             </button>
@@ -341,7 +341,7 @@ export default function App() {
                 clearStoredTokens();
                 setAuthed(false);
               }}
-              className="rounded-lg border border-[var(--border-hairline)] px-3 py-1.5 text-sm text-[var(--status-danger)]"
+              className="rounded-xl neu-btn px-3 py-1.5 text-sm text-[var(--status-danger)]"
             >
               Keluar
             </button>
@@ -358,7 +358,7 @@ export default function App() {
           {loading && (
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
               {[1, 2, 3, 4].map((n) => (
-                <div key={n} className="h-24 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] animate-pulse" />
+                <div key={n} className="h-24 rounded-2xl neu-card animate-pulse" />
               ))}
             </div>
           )}
@@ -380,26 +380,26 @@ export default function App() {
           {!loading && (activeNav === 'dashboard' || activeNav === 'operations') && dashboard && (
             <>
               <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+                <div className="rounded-2xl neu-card p-4">
                   <div className="text-xs text-[var(--text-secondary)]">Omzet Periode Ini</div>
                   <div className="mt-1 text-2xl font-bold font-mono-data">{formatIDR(dashboard.metrics.omzetHariIni)}</div>
                 </div>
-                <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+                <div className="rounded-2xl neu-card p-4">
                   <div className="text-xs text-[var(--text-secondary)]">Order Masuk</div>
                   <div className="mt-1 text-2xl font-bold font-mono-data">{dashboard.metrics.orderMasuk}</div>
                 </div>
-                <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+                <div className="rounded-2xl neu-card p-4">
                   <div className="text-xs text-[var(--text-secondary)]">Order Terlambat</div>
                   <div className="mt-1 text-2xl font-bold font-mono-data text-[var(--status-danger)]">{dashboard.metrics.terlambat}</div>
                 </div>
-                <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+                <div className="rounded-2xl neu-card p-4">
                   <div className="text-xs text-[var(--text-secondary)]">Belum Diambil (1x24 Jam)</div>
                   <div className="mt-1 text-2xl font-bold font-mono-data text-[var(--status-warning)]">{dashboard.metrics.belumDiambil}</div>
                 </div>
               </section>
 
               <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                <div className="lg:col-span-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
+                <div className="lg:col-span-2 rounded-2xl neu-card p-5">
                   <h2 className="text-base font-semibold mb-4">Order Aktif Terbaru</h2>
                   {dashboard.recentOrders.length === 0 ? (
                     <p className="text-sm text-[var(--text-secondary)] py-6 text-center">Belum ada order tercatat pada pilihan outlet ini.</p>
@@ -429,7 +429,7 @@ export default function App() {
                   )}
                 </div>
 
-                <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 space-y-3">
+                <div className="rounded-2xl neu-card p-5 space-y-3">
                   <h2 className="text-base font-semibold">Peringatan Operasional</h2>
                   <div className="text-sm flex justify-between border-b border-[var(--border-hairline)] pb-2">
                     <span>Persetujuan Tertunda</span>
@@ -451,29 +451,29 @@ export default function App() {
           {/* KEUANGAN & LABA RUGI */}
           {!loading && activeNav === 'finance' && profitLoss && (
             <div className="space-y-6">
-              <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4">
+              <section className="rounded-2xl neu-card p-6 space-y-4">
                 <h2 className="text-lg font-semibold">Laporan Laba Rugi Sederhana</h2>
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                  <div className="p-4 rounded-lg border border-[var(--border-hairline)]">
+                  <div className="p-4 rounded-xl neu-btn">
                     <div className="text-xs text-[var(--text-secondary)]">Pendapatan</div>
                     <div className="mt-1 text-lg font-bold font-mono-data">{formatIDR(profitLoss.pendapatan)}</div>
                   </div>
-                  <div className="p-4 rounded-lg border border-[var(--border-hairline)]">
+                  <div className="p-4 rounded-xl neu-btn">
                     <div className="text-xs text-[var(--text-secondary)]">HPP Pemakaian Bahan</div>
                     <div className="mt-1 text-lg font-bold font-mono-data">{formatIDR(profitLoss.hppPemakaianAktual)}</div>
                   </div>
-                  <div className="p-4 rounded-lg border border-[var(--border-hairline)]">
+                  <div className="p-4 rounded-xl neu-btn">
                     <div className="text-xs text-[var(--text-secondary)]">Pengeluaran Operasional</div>
                     <div className="mt-1 text-lg font-bold font-mono-data">{formatIDR(profitLoss.pengeluaranOperasional)}</div>
                   </div>
-                  <div className="p-4 rounded-lg border border-[var(--border-hairline)]">
+                  <div className="p-4 rounded-xl neu-btn">
                     <div className="text-xs text-[var(--text-secondary)]">Laba Bersih</div>
                     <div className="mt-1 text-lg font-bold font-mono-data text-[var(--status-success)]">{formatIDR(profitLoss.labaBersih)}</div>
                   </div>
                 </div>
               </section>
 
-              <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4">
+              <section className="rounded-2xl neu-card p-6 space-y-4">
                 <h3 className="text-base font-semibold">Catat Pengeluaran Operasional</h3>
                 <form
                   onSubmit={(e) => {
@@ -502,7 +502,7 @@ export default function App() {
                     value={expKategori}
                     onChange={(e) => setExpKategori(e.target.value)}
                     required
-                    className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                    className="rounded-xl neu-input px-3 py-2 text-sm"
                   />
                   <input
                     type="number"
@@ -510,14 +510,14 @@ export default function App() {
                     value={expJumlah}
                     onChange={(e) => setExpJumlah(e.target.value)}
                     required
-                    className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                    className="rounded-xl neu-input px-3 py-2 text-sm"
                   />
                   <input
                     placeholder="Keterangan"
                     value={expKet}
                     onChange={(e) => setExpKet(e.target.value)}
                     required
-                    className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                    className="rounded-xl neu-input px-3 py-2 text-sm"
                   />
                   <button type="submit" className="rounded-lg bg-[var(--accent-primary)] px-4 py-2 text-sm font-semibold text-white">
                     + Catat Pengeluaran
@@ -551,7 +551,7 @@ export default function App() {
           {/* STOK & OPNAME */}
           {!loading && activeNav === 'stock' && stockData && (
             <div className="space-y-6">
-              <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4">
+              <section className="rounded-2xl neu-card p-6 space-y-4">
                 <h2 className="text-lg font-semibold">Tambah Bahan Baku Baru (Berlaku di 3 Outlet)</h2>
                 <form
                   onSubmit={(e) => {
@@ -580,14 +580,14 @@ export default function App() {
                     value={matNama}
                     onChange={(e) => setMatNama(e.target.value)}
                     required
-                    className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                    className="rounded-xl neu-input px-3 py-2 text-sm"
                   />
                   <input
                     placeholder="Satuan (Liter/Pcs/Kg)"
                     value={matSatuan}
                     onChange={(e) => setMatSatuan(e.target.value)}
                     required
-                    className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                    className="rounded-xl neu-input px-3 py-2 text-sm"
                   />
                   <input
                     type="number"
@@ -595,7 +595,7 @@ export default function App() {
                     value={matHarga}
                     onChange={(e) => setMatHarga(e.target.value)}
                     required
-                    className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                    className="rounded-xl neu-input px-3 py-2 text-sm"
                   />
                   <input
                     type="number"
@@ -603,7 +603,7 @@ export default function App() {
                     value={matStokAwal}
                     onChange={(e) => setMatStokAwal(e.target.value)}
                     required
-                    className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                    className="rounded-xl neu-input px-3 py-2 text-sm"
                   />
                   <button type="submit" className="rounded-lg bg-[var(--accent-primary)] px-4 py-2 text-sm font-semibold text-white">
                     + Tambah Bahan
@@ -611,7 +611,7 @@ export default function App() {
                 </form>
               </section>
 
-              <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
+              <section className="rounded-2xl neu-card p-6">
                 <h2 className="text-lg font-semibold mb-4">Saldo Stok Bahan Outlet</h2>
                 <table className="w-full text-sm">
                   <thead>
@@ -655,7 +655,7 @@ export default function App() {
           {/* KATALOG & DISKON */}
           {!loading && activeNav === 'catalog' && catalogData && (
             <div className="space-y-6">
-              <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4">
+              <section className="rounded-2xl neu-card p-6 space-y-4">
                 <h2 className="text-lg font-semibold">Tambah Layanan Baru</h2>
                 <form
                   onSubmit={(e) => {
@@ -681,7 +681,7 @@ export default function App() {
                   <select
                     value={srvKatId}
                     onChange={(e) => setSrvKatId(e.target.value)}
-                    className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                    className="rounded-xl neu-input px-3 py-2 text-sm"
                   >
                     {catalogData.categories.map((c) => (
                       <option key={c.id} value={c.id}>{c.nama}</option>
@@ -692,12 +692,12 @@ export default function App() {
                     value={srvNama}
                     onChange={(e) => setSrvNama(e.target.value)}
                     required
-                    className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                    className="rounded-xl neu-input px-3 py-2 text-sm"
                   />
                   <select
                     value={srvSatuan}
                     onChange={(e) => setSrvSatuan(e.target.value as 'KG' | 'PCS' | 'PASANG' | 'M2')}
-                    className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                    className="rounded-xl neu-input px-3 py-2 text-sm"
                   >
                     <option value="KG">KG</option>
                     <option value="PCS">PCS</option>
@@ -710,7 +710,7 @@ export default function App() {
                     value={srvHarga}
                     onChange={(e) => setSrvHarga(e.target.value)}
                     required
-                    className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                    className="rounded-xl neu-input px-3 py-2 text-sm"
                   />
                   <button type="submit" className="rounded-lg bg-[var(--accent-primary)] px-4 py-2 text-sm font-semibold text-white">
                     + Tambah Layanan
@@ -758,7 +758,7 @@ export default function App() {
                 </div>
               </section>
 
-              <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4">
+              <section className="rounded-2xl neu-card p-6 space-y-4">
                 <h2 className="text-lg font-semibold">Diskon Preset Owner</h2>
                 <form
                   onSubmit={(e) => {
@@ -790,12 +790,12 @@ export default function App() {
                     value={discNama}
                     onChange={(e) => setDiscNama(e.target.value)}
                     required
-                    className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                    className="rounded-xl neu-input px-3 py-2 text-sm"
                   />
                   <select
                     value={discJenis}
                     onChange={(e) => setDiscJenis(e.target.value as 'PERCENT' | 'FIXED')}
-                    className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                    className="rounded-xl neu-input px-3 py-2 text-sm"
                   >
                     <option value="PERCENT">Persen (%)</option>
                     <option value="FIXED">Nominal (Rp)</option>
@@ -806,7 +806,7 @@ export default function App() {
                     value={discNilai}
                     onChange={(e) => setDiscNilai(e.target.value)}
                     required
-                    className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                    className="rounded-xl neu-input px-3 py-2 text-sm"
                   />
                   <label className="flex items-center gap-2 text-sm">
                     <input
@@ -823,7 +823,7 @@ export default function App() {
 
                 <div className="space-y-2 mt-4">
                   {catalogData.discounts.map((d) => (
-                    <div key={d.id} className="rounded-lg border border-[var(--border-hairline)] p-3 flex flex-wrap items-center justify-between gap-2">
+                    <div key={d.id} className="rounded-xl neu-btn p-3 flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <div className="font-medium">
                           {d.nama} {!d.isActive && <span className="text-xs text-[var(--status-danger)]">(Nonaktif)</span>}
@@ -863,7 +863,7 @@ export default function App() {
           {/* TIM & SHIFT */}
           {!loading && activeNav === 'team' && (
             <div className="space-y-6">
-              <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4">
+              <section className="rounded-2xl neu-card p-6 space-y-4">
                 <h2 className="text-lg font-semibold">Kelola Daftar Nama Pegawai</h2>
                 <form
                   onSubmit={(e) => {
@@ -887,14 +887,14 @@ export default function App() {
                     value={staffNama}
                     onChange={(e) => setStaffNama(e.target.value)}
                     required
-                    className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                    className="rounded-xl neu-input px-3 py-2 text-sm"
                   />
                   <input
                     placeholder="No. HP (mis. 0812...)"
                     value={staffHp}
                     onChange={(e) => setStaffHp(e.target.value)}
                     required
-                    className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                    className="rounded-xl neu-input px-3 py-2 text-sm"
                   />
                   <button type="submit" className="rounded-lg bg-[var(--accent-primary)] px-4 py-2 text-sm font-semibold text-white">
                     + Tambah Pegawai
@@ -903,7 +903,7 @@ export default function App() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-4">
                   {staffList.map((s) => (
-                    <div key={s.id} className="rounded-lg border border-[var(--border-hairline)] p-3 space-y-2">
+                    <div key={s.id} className="rounded-xl neu-btn p-3 space-y-2">
                       {editStaffId === s.id ? (
                         <div className="space-y-2">
                           <input
@@ -983,7 +983,7 @@ export default function App() {
                 </div>
               </section>
 
-              <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4">
+              <section className="rounded-2xl neu-card p-6 space-y-4">
                 <h2 className="text-lg font-semibold">Pengaturan Shift Fleksibel</h2>
                 <form
                   onSubmit={(e) => {
@@ -1012,21 +1012,21 @@ export default function App() {
                     value={shiftNama}
                     onChange={(e) => setShiftNama(e.target.value)}
                     required
-                    className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                    className="rounded-xl neu-input px-3 py-2 text-sm"
                   />
                   <input
                     type="time"
                     value={shiftMulai}
                     onChange={(e) => setShiftMulai(e.target.value)}
                     required
-                    className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                    className="rounded-xl neu-input px-3 py-2 text-sm"
                   />
                   <input
                     type="time"
                     value={shiftSelesai}
                     onChange={(e) => setShiftSelesai(e.target.value)}
                     required
-                    className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                    className="rounded-xl neu-input px-3 py-2 text-sm"
                   />
                   <button type="submit" className="rounded-lg bg-[var(--accent-primary)] px-4 py-2 text-sm font-semibold text-white">
                     + Tambah Shift
@@ -1035,7 +1035,7 @@ export default function App() {
 
                 <div className="space-y-2 mt-4">
                   {shiftList.map((sh) => (
-                    <div key={sh.id} className="rounded-lg border border-[var(--border-hairline)] p-3 flex justify-between items-center text-sm">
+                    <div key={sh.id} className="rounded-xl neu-btn p-3 flex justify-between items-center text-sm">
                       <div>
                         <span className="font-medium">{sh.nama}</span>{' '}
                         <span className="font-mono-data text-[var(--text-secondary)]">({sh.jamMulai} - {sh.jamSelesai})</span>
@@ -1067,14 +1067,14 @@ export default function App() {
           {/* PERSETUJUAN & AUDIT */}
           {!loading && activeNav === 'approvals' && (
             <div className="space-y-6">
-              <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
+              <section className="rounded-2xl neu-card p-6">
                 <h2 className="text-lg font-semibold mb-4">Pusat Persetujuan Owner</h2>
                 {approvals.length === 0 ? (
                   <p className="text-sm text-[var(--text-secondary)]">Belum ada pengajuan persetujuan.</p>
                 ) : (
                   <ul className="space-y-3">
                     {approvals.map((a) => (
-                      <li key={a.id} className="rounded-lg border border-[var(--border-hairline)] p-4 flex flex-wrap items-center justify-between gap-4">
+                      <li key={a.id} className="rounded-xl neu-btn p-4 flex flex-wrap items-center justify-between gap-4">
                         <div>
                           <div className="text-sm font-semibold">{a.tipe}</div>
                           <div className="text-sm text-[var(--text-secondary)]">{a.alasan}</div>
@@ -1123,7 +1123,7 @@ export default function App() {
                 )}
               </section>
 
-              <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
+              <section className="rounded-2xl neu-card p-6">
                 <h2 className="text-lg font-semibold mb-4">Jejak Audit Terbaru</h2>
                 {auditLogs.length === 0 ? (
                   <p className="text-sm text-[var(--text-secondary)]">Belum ada catatan audit.</p>
@@ -1158,7 +1158,7 @@ export default function App() {
           {/* PERANGKAT TERDAFTAR */}
           {!loading && activeNav === 'devices' && devicesData && (
             <div className="space-y-6">
-              <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4">
+              <section className="rounded-2xl neu-card p-6 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
                     <h2 className="text-lg font-semibold">Unduh Aplikasi Pegawai (Android APK)</h2>
@@ -1178,7 +1178,7 @@ export default function App() {
                     <button
                       type="button"
                       disabled
-                      className="rounded-lg border border-[var(--border-hairline)] px-4 py-2.5 text-sm text-[var(--text-secondary)] opacity-60"
+                      className="rounded-xl neu-btn px-4 py-2.5 text-sm text-[var(--text-secondary)] opacity-60"
                     >
                       Link APK Belum Diatur
                     </button>
@@ -1199,18 +1199,18 @@ export default function App() {
                     value={apkUrlDraft}
                     onChange={(e) => setApkUrlDraft(e.target.value)}
                     required
-                    className="flex-1 min-w-[260px] rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                    className="flex-1 min-w-[260px] rounded-xl neu-input px-3 py-2 text-sm"
                   />
                   <button
                     type="submit"
-                    className="rounded-lg border border-[var(--border-hairline)] px-4 py-2 text-sm font-medium hover:bg-[var(--bg-canvas)]"
+                    className="rounded-xl neu-btn px-4 py-2 text-sm font-medium hover:bg-[var(--bg-canvas)]"
                   >
                     Simpan Link APK
                   </button>
                 </form>
               </section>
 
-              <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4">
+              <section className="rounded-2xl neu-card p-6 space-y-4">
                 <h2 className="text-lg font-semibold">Daftarkan Perangkat Baru</h2>
                 <form
                   onSubmit={(e) => {
@@ -1239,19 +1239,19 @@ export default function App() {
                     value={devId}
                     onChange={(e) => setDevId(e.target.value)}
                     required
-                    className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                    className="rounded-xl neu-input px-3 py-2 text-sm"
                   />
                   <input
                     placeholder="Nama Perangkat"
                     value={devNama}
                     onChange={(e) => setDevNama(e.target.value)}
                     required
-                    className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                    className="rounded-xl neu-input px-3 py-2 text-sm"
                   />
                   <select
                     value={devTipe}
                     onChange={(e) => setDevTipe(e.target.value as 'TABLET' | 'MOBILE')}
-                    className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                    className="rounded-xl neu-input px-3 py-2 text-sm"
                   >
                     <option value="TABLET">TABLET</option>
                     <option value="MOBILE">MOBILE</option>
@@ -1262,7 +1262,7 @@ export default function App() {
                 </form>
               </section>
 
-              <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4">
+              <section className="rounded-2xl neu-card p-6 space-y-4">
                 <h2 className="text-lg font-semibold">Perangkat Terdaftar (3 Outlet)</h2>
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
