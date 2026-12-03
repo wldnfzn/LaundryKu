@@ -8,7 +8,7 @@
   "scripts": {
     "test:domain": "npm --workspace=@laundryku/domain test",
     "test:api": "npm --workspace=@laundryku/api test",
-    "build:api": "esbuild apps/api/api/index.ts --bundle --platform=node --target=node22 --format=esm --outfile=api/index.mjs --banner:js=\"import { createRequire } from 'module'; const require = createRequire(import.meta.url);\"",
+    "build:api": "esbuild apps/api/api/index.ts --bundle --platform=node --target=node22 --format=cjs --outfile=api/index.js",
     "build:web": "npm --workspace=@laundryku/web run build",
     "typecheck:mobile": "npm --workspace=@laundryku/mobile run typecheck"
   }
