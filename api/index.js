@@ -41364,12 +41364,7 @@ function createOwnerRoutes(getDb) {
       success: true,
       data: {
         outlets: allOutlets,
-        metrics: {
-          omzetHariIni,
-          orderMasuk: orderRows.length,
-          terlambat,
-          belumDiambil
-        },
+        metrics: { omzetHariIni, orderMasuk: orderRows.length, terlambat, belumDiambil },
         alerts: {
           shiftVariances,
           opnameVariances,
@@ -41383,7 +41378,7 @@ function createOwnerRoutes(getDb) {
     const outletId = c.req.query("outletId");
     const db = getDb();
     const orderRows = outletId ? await db.select().from(orders).where(eq(orders.outletId, outletId)) : await db.select().from(orders);
-    const expenseRows = outletId ? await db.select().from(pengeluaran).where(eq(pengeluaran.outletId, outletId)) : await db.select().from(pengeluaran);
+    const expenseRows = outletId ? await db.select().from(pengeluaran).where(eq(pengeluaran.outletId, outletId)).orderBy(desc(pengeluaran.createdAt)) : await db.select().from(pengeluaran).orderBy(desc(pengeluaran.createdAt));
     const pendapatan = orderRows.reduce((s, o) => s + o.totalAkhir, 0);
     const pengeluaranOperasional = expenseRows.reduce((s, e) => s + e.jumlah, 0);
     const hppPemakaianAktual = calculateActualHpp({
@@ -41397,9 +41392,220 @@ function createOwnerRoutes(getDb) {
         pendapatan,
         hppPemakaianAktual,
         pengeluaranOperasional,
-        labaBersih: pendapatan - hppPemakaianAktual - pengeluaranOperasional
+        labaBersih: pendapatan - hppPemakaianAktual - pengeluaranOperasional,
+        expenses: expenseRows.slice(0, 30)
       }
     });
+  });
+  r.post("/expenses", async (c) => {
+    const body = external_exports.object({
+      outletId: external_exports.string().uuid(),
+      kategori: external_exports.string().min(1),
+      jumlah: external_exports.number().int().positive(),
+      keterangan: external_exports.string().min(1)
+    }).parse(await c.req.json());
+    const db = getDb();
+    const [created] = await db.insert(pengeluaran).values({
+      outletId: body.outletId,
+      sumber: "OPERASIONAL_OWNER",
+      kategori: body.kategori,
+      jumlah: body.jumlah,
+      keterangan: body.keterangan,
+      pencatatNama: "Owner"
+    }).returning();
+    return c.json({ success: true, data: created }, 201);
+  });
+  r.get("/stock", async (c) => {
+    const outletId = c.req.query("outletId");
+    const db = getDb();
+    const allOutlets = await db.select().from(outlets);
+    const targetOutletId = outletId || allOutlets[0]?.id;
+    const items = targetOutletId ? await db.select({
+      stokId: stokOutlet.id,
+      bahanId: bahanBaku.id,
+      nama: bahanBaku.nama,
+      satuan: bahanBaku.satuan,
+      hargaBeliTerakhir: bahanBaku.hargaBeliTerakhir,
+      saldoQty: stokOutlet.saldoQty,
+      stokMinimum: stokOutlet.stokMinimum
+    }).from(stokOutlet).innerJoin(bahanBaku, eq(stokOutlet.bahanId, bahanBaku.id)).where(and(eq(stokOutlet.outletId, targetOutletId), eq(bahanBaku.isActive, true))) : [];
+    const opnames = targetOutletId ? await db.select().from(stockOpname).where(eq(stockOpname.outletId, targetOutletId)).orderBy(desc(stockOpname.createdAt)).limit(20) : await db.select().from(stockOpname).orderBy(desc(stockOpname.createdAt)).limit(20);
+    return c.json({ success: true, data: { outletId: targetOutletId, items, opnames } });
+  });
+  r.post("/stock/materials", async (c) => {
+    const body = external_exports.object({
+      nama: external_exports.string().min(1),
+      satuan: external_exports.string().min(1),
+      hargaBeliTerakhir: external_exports.number().int().nonnegative(),
+      stokAwal: external_exports.number().nonnegative().default(0),
+      stokMinimum: external_exports.number().nonnegative().default(5)
+    }).parse(await c.req.json());
+    const db = getDb();
+    const [created] = await db.insert(bahanBaku).values({ nama: body.nama, satuan: body.satuan, hargaBeliTerakhir: body.hargaBeliTerakhir }).returning();
+    const allOutlets = await db.select().from(outlets);
+    for (const o of allOutlets) {
+      await db.insert(stokOutlet).values({
+        outletId: o.id,
+        bahanId: created.id,
+        saldoQty: String(body.stokAwal),
+        stokMinimum: String(body.stokMinimum)
+      });
+    }
+    return c.json({ success: true, data: created }, 201);
+  });
+  r.delete("/stock/materials/:id", async (c) => {
+    const db = getDb();
+    await db.update(bahanBaku).set({ isActive: false }).where(eq(bahanBaku.id, c.req.param("id")));
+    return c.json({ success: true, data: { deactivated: true } });
+  });
+  r.get("/catalog/full", async (c) => {
+    const db = getDb();
+    const categories = await db.select().from(kategoriLayanan);
+    const speeds = await db.select().from(kecepatanLayanan);
+    const services = await db.select().from(layanan);
+    const basePrices = await db.select().from(hargaLayanan);
+    const outletPrices = await db.select().from(hargaOutlet);
+    const discounts = await db.select().from(diskonPreset);
+    return c.json({
+      success: true,
+      data: { categories, speeds, services, basePrices, outletPrices, discounts }
+    });
+  });
+  r.post("/catalog/services", async (c) => {
+    const body = external_exports.object({
+      kategoriId: external_exports.string().uuid(),
+      nama: external_exports.string().min(1),
+      satuan: external_exports.enum(["KG", "PCS", "PASANG", "M2"]),
+      hargaReguler: external_exports.number().int().positive()
+    }).parse(await c.req.json());
+    const db = getDb();
+    const [srv] = await db.insert(layanan).values({ kategoriId: body.kategoriId, nama: body.nama, satuan: body.satuan, wajibHitungItem: true }).returning();
+    const speeds = await db.select().from(kecepatanLayanan);
+    const regSpeed = speeds.find((s) => s.nama === "Reguler") ?? speeds[0];
+    if (regSpeed) {
+      await db.insert(hargaLayanan).values({
+        layananId: srv.id,
+        kecepatanId: regSpeed.id,
+        hargaDasar: body.hargaReguler
+      });
+    }
+    const positions = await db.select().from(posisiKerja);
+    const kasir = positions.find((p) => p.nama === "Kasir") ?? positions[0];
+    if (kasir) {
+      await db.insert(tahapanLayanan).values([
+        { layananId: srv.id, kodeTahap: "DITERIMA", namaTahap: "Diterima", urutan: 1, posisiId: kasir.id },
+        { layananId: srv.id, kodeTahap: "DIKEMAS", namaTahap: "Dikemas", urutan: 2, posisiId: kasir.id },
+        { layananId: srv.id, kodeTahap: "SIAP_DIAMBIL", namaTahap: "Siap Diambil", urutan: 3, posisiId: kasir.id },
+        { layananId: srv.id, kodeTahap: "DIAMBIL", namaTahap: "Diambil", urutan: 4, posisiId: kasir.id }
+      ]);
+    }
+    return c.json({ success: true, data: srv }, 201);
+  });
+  r.patch("/catalog/services/:id", async (c) => {
+    const body = external_exports.object({
+      nama: external_exports.string().min(1).optional(),
+      isActive: external_exports.boolean().optional(),
+      hargaDasar: external_exports.number().int().positive().optional(),
+      kecepatanId: external_exports.string().uuid().optional()
+    }).parse(await c.req.json());
+    const db = getDb();
+    const id = c.req.param("id");
+    if (body.nama !== void 0 || body.isActive !== void 0) {
+      await db.update(layanan).set({
+        ...body.nama !== void 0 ? { nama: body.nama } : {},
+        ...body.isActive !== void 0 ? { isActive: body.isActive } : {}
+      }).where(eq(layanan.id, id));
+    }
+    if (body.hargaDasar !== void 0 && body.kecepatanId) {
+      await db.insert(hargaLayanan).values({ layananId: id, kecepatanId: body.kecepatanId, hargaDasar: body.hargaDasar }).onConflictDoUpdate({
+        target: [hargaLayanan.layananId, hargaLayanan.kecepatanId],
+        set: { hargaDasar: body.hargaDasar }
+      });
+    }
+    return c.json({ success: true, data: { updated: true } });
+  });
+  r.delete("/catalog/services/:id", async (c) => {
+    const db = getDb();
+    const id = c.req.param("id");
+    const used = await db.select({ id: orderItems.id }).from(orderItems).where(eq(orderItems.layananId, id)).limit(1);
+    if (used.length > 0) {
+      await db.update(layanan).set({ isActive: false }).where(eq(layanan.id, id));
+      return c.json({ success: true, data: { softDisabled: true } });
+    }
+    await db.update(layanan).set({ isActive: false }).where(eq(layanan.id, id));
+    return c.json({ success: true, data: { softDisabled: true } });
+  });
+  r.get("/discounts", async (c) => {
+    const db = getDb();
+    return c.json({ success: true, data: await db.select().from(diskonPreset) });
+  });
+  r.post("/discounts", async (c) => {
+    const body = external_exports.object({
+      nama: external_exports.string().min(1),
+      jenis: external_exports.enum(["PERCENT", "FIXED"]),
+      nilai: external_exports.number().positive(),
+      cakupan: external_exports.enum(["ALL", "CATEGORY", "SERVICE"]).default("ALL"),
+      outletIds: external_exports.array(external_exports.string().uuid()).default([]),
+      tanggalMulai: external_exports.string(),
+      tanggalSelesai: external_exports.string(),
+      isCombinable: external_exports.boolean().default(true)
+    }).parse(await c.req.json());
+    const db = getDb();
+    const [created] = await db.insert(diskonPreset).values({ ...body, nilai: String(body.nilai) }).returning();
+    return c.json({ success: true, data: created }, 201);
+  });
+  r.patch("/discounts/:id", async (c) => {
+    const body = external_exports.object({
+      isActive: external_exports.boolean().optional(),
+      isCombinable: external_exports.boolean().optional(),
+      nama: external_exports.string().min(1).optional()
+    }).parse(await c.req.json());
+    const db = getDb();
+    const [updated] = await db.update(diskonPreset).set(body).where(eq(diskonPreset.id, c.req.param("id"))).returning();
+    return c.json({ success: true, data: updated });
+  });
+  r.delete("/discounts/:id", async (c) => {
+    const db = getDb();
+    await db.update(diskonPreset).set({ isActive: false }).where(eq(diskonPreset.id, c.req.param("id")));
+    return c.json({ success: true, data: { deactivated: true } });
+  });
+  r.get("/staff", async (c) => {
+    const db = getDb();
+    return c.json({ success: true, data: await db.select().from(pegawai) });
+  });
+  r.post("/staff", async (c) => {
+    const body = external_exports.object({ nama: external_exports.string().min(1), noHp: external_exports.string().min(6) }).parse(await c.req.json());
+    const db = getDb();
+    const [created] = await db.insert(pegawai).values(body).returning();
+    return c.json({ success: true, data: created }, 201);
+  });
+  r.patch("/staff/:id", async (c) => {
+    const body = external_exports.object({ nama: external_exports.string().min(1).optional(), noHp: external_exports.string().min(6).optional(), isActive: external_exports.boolean().optional() }).parse(await c.req.json());
+    const db = getDb();
+    const [updated] = await db.update(pegawai).set(body).where(eq(pegawai.id, c.req.param("id"))).returning();
+    return c.json({ success: true, data: updated });
+  });
+  r.get("/shifts", async (c) => {
+    const db = getDb();
+    return c.json({ success: true, data: await db.select().from(shifts) });
+  });
+  r.post("/shifts", async (c) => {
+    const body = external_exports.object({
+      outletId: external_exports.string().uuid(),
+      nama: external_exports.string().min(1),
+      jamMulai: external_exports.string(),
+      jamSelesai: external_exports.string(),
+      lintasHari: external_exports.boolean().default(false)
+    }).parse(await c.req.json());
+    const db = getDb();
+    const [created] = await db.insert(shifts).values(body).returning();
+    return c.json({ success: true, data: created }, 201);
+  });
+  r.patch("/shifts/:id", async (c) => {
+    const body = external_exports.object({ isActive: external_exports.boolean().optional(), nama: external_exports.string().optional() }).parse(await c.req.json());
+    const db = getDb();
+    const [updated] = await db.update(shifts).set(body).where(eq(shifts.id, c.req.param("id"))).returning();
+    return c.json({ success: true, data: updated });
   });
   r.get("/devices", async (c) => {
     const db = getDb();
@@ -41423,6 +41629,12 @@ function createOwnerRoutes(getDb) {
     const [created] = await db.insert(registeredDevices).values(body).returning();
     return c.json({ success: true, data: created }, 201);
   });
+  r.patch("/devices/:id", async (c) => {
+    const body = external_exports.object({ isActive: external_exports.boolean() }).parse(await c.req.json());
+    const db = getDb();
+    const [updated] = await db.update(registeredDevices).set({ isActive: body.isActive }).where(eq(registeredDevices.id, c.req.param("id"))).returning();
+    return c.json({ success: true, data: updated });
+  });
   r.delete("/devices/:id", async (c) => {
     const db = getDb();
     await db.update(registeredDevices).set({ isActive: false }).where(eq(registeredDevices.id, c.req.param("id")));
@@ -41434,51 +41646,6 @@ function createOwnerRoutes(getDb) {
     const passwordHash = await hash(body.newPassword, 10);
     await db.update(outletSharedAccounts).set({ passwordHash, tokenVersion: sql`${outletSharedAccounts.tokenVersion} + 1` }).where(eq(outletSharedAccounts.outletId, c.req.param("id")));
     return c.json({ success: true, data: { updated: true } });
-  });
-  r.get("/staff", async (c) => {
-    const db = getDb();
-    return c.json({ success: true, data: await db.select().from(pegawai) });
-  });
-  r.post("/staff", async (c) => {
-    const body = external_exports.object({ nama: external_exports.string().min(1), noHp: external_exports.string().min(6) }).parse(await c.req.json());
-    const db = getDb();
-    const [created] = await db.insert(pegawai).values(body).returning();
-    return c.json({ success: true, data: created }, 201);
-  });
-  r.get("/shifts", async (c) => {
-    const db = getDb();
-    return c.json({ success: true, data: await db.select().from(shifts) });
-  });
-  r.post("/shifts", async (c) => {
-    const body = external_exports.object({
-      outletId: external_exports.string().uuid(),
-      nama: external_exports.string().min(1),
-      jamMulai: external_exports.string(),
-      jamSelesai: external_exports.string(),
-      lintasHari: external_exports.boolean().default(false)
-    }).parse(await c.req.json());
-    const db = getDb();
-    const [created] = await db.insert(shifts).values(body).returning();
-    return c.json({ success: true, data: created }, 201);
-  });
-  r.get("/discounts", async (c) => {
-    const db = getDb();
-    return c.json({ success: true, data: await db.select().from(diskonPreset) });
-  });
-  r.post("/discounts", async (c) => {
-    const body = external_exports.object({
-      nama: external_exports.string().min(1),
-      jenis: external_exports.enum(["PERCENT", "FIXED"]),
-      nilai: external_exports.number().positive(),
-      cakupan: external_exports.enum(["ALL", "CATEGORY", "SERVICE"]).default("ALL"),
-      outletIds: external_exports.array(external_exports.string().uuid()).default([]),
-      tanggalMulai: external_exports.string(),
-      tanggalSelesai: external_exports.string(),
-      isCombinable: external_exports.boolean().default(true)
-    }).parse(await c.req.json());
-    const db = getDb();
-    const [created] = await db.insert(diskonPreset).values({ ...body, nilai: String(body.nilai) }).returning();
-    return c.json({ success: true, data: created }, 201);
   });
   r.get("/approvals", async (c) => {
     const db = getDb();
