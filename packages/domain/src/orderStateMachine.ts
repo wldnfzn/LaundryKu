@@ -1,4 +1,4 @@
-import { DomainError, type OrderStageCode, type PaymentStatus } from './types.js';
+import { DomainError, type OrderStageCode, type PaymentStatus } from './types';
 
 const CANONICAL_STAGE_ORDER: OrderStageCode[] = [
   'DITERIMA',

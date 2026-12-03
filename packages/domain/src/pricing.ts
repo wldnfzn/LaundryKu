@@ -5,7 +5,7 @@ import {
   type OrderItemCalcInput,
   type OrderItemCalculated,
   type RoundingRule,
-} from './types.js';
+} from './types';
 
 /** Rounds weight in kg according to the outlet's configured rounding rule. */
 export function roundWeightKg(weightKg: number, rule: RoundingRule): number {

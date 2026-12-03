@@ -12,15 +12,15 @@ import {
 import * as Haptics from 'expo-haptics';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { BRAND_CONFIG, calculateOrderTotals } from '@laundryku/domain';
-import { OnScreenNumpad } from './src/components/OnScreenNumpad.js';
+import { OnScreenNumpad } from './src/components/OnScreenNumpad';
 import {
   enqueueMutation,
   flushRetryQueue,
   getRetryQueue,
   loadLocalDraft,
   saveLocalDraft,
-} from './src/lib/draftQueue.js';
-import { formatQrLabelText, formatReceiptText } from './src/lib/thermalFormatter.js';
+} from './src/lib/draftQueue';
+import { formatQrLabelText, formatReceiptText } from './src/lib/thermalFormatter';
 
 type TabKey = 'kasir' | 'scan' | 'antrean' | 'stok';
 
