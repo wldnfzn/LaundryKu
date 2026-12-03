@@ -41693,6 +41693,10 @@ function createApp() {
     );
   });
   app2.get("/health", (c) => c.json({ success: true, data: { status: "ok", service: "laundryku-api" } }));
+  app2.get("/app/download-apk", (c) => {
+    const target = process.env.APK_DOWNLOAD_URL ?? "https://github.com/wldnfzn/LaundryKu/releases/latest/download/laundryku-pegawai.apk";
+    return c.redirect(target, 302);
+  });
   app2.route("/auth", createAuthRoutes(getDb));
   app2.use("/outlet/*", async (c, next) => {
     const header = c.req.header("Authorization");

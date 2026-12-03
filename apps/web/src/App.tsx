@@ -133,7 +133,10 @@ export default function App() {
   const [devNama, setDevNama] = useState('');
   const [devTipe, setDevTipe] = useState<'TABLET' | 'MOBILE'>('MOBILE');
   const [apkUrl, setApkUrl] = useState(
-    () => (import.meta.env.VITE_APK_DOWNLOAD_URL as string | undefined) ?? localStorage.getItem('lk_apk_url') ?? '',
+    () =>
+      (import.meta.env.VITE_APK_DOWNLOAD_URL as string | undefined) ??
+      localStorage.getItem('lk_apk_url') ??
+      '/api/v1/app/download-apk',
   );
   const [apkUrlDraft, setApkUrlDraft] = useState(apkUrl);
 
@@ -1166,8 +1169,7 @@ export default function App() {
                   {apkUrl ? (
                     <a
                       href={apkUrl}
-                      target="_blank"
-                      rel="noreferrer"
+                      download="laundryku-pegawai.apk"
                       className="rounded-lg bg-[var(--accent-primary)] px-4 py-2.5 text-sm font-semibold text-white"
                     >
                       Unduh APK Pegawai (.apk)

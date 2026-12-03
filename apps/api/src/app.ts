@@ -34,6 +34,13 @@ export function createApp() {
 
   app.get('/health', (c) => c.json({ success: true, data: { status: 'ok', service: 'laundryku-api' } }));
 
+  app.get('/app/download-apk', (c) => {
+    const target =
+      process.env.APK_DOWNLOAD_URL ??
+      'https://github.com/wldnfzn/LaundryKu/releases/latest/download/laundryku-pegawai.apk';
+    return c.redirect(target, 302);
+  });
+
   app.route('/auth', createAuthRoutes(getDb));
 
   // Protect /outlet/* with JWT + X-Device-Id + tokenVersion check
