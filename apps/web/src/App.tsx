@@ -132,6 +132,10 @@ export default function App() {
   const [devId, setDevId] = useState('');
   const [devNama, setDevNama] = useState('');
   const [devTipe, setDevTipe] = useState<'TABLET' | 'MOBILE'>('MOBILE');
+  const [apkUrl, setApkUrl] = useState(
+    () => (import.meta.env.VITE_APK_DOWNLOAD_URL as string | undefined) ?? localStorage.getItem('lk_apk_url') ?? '',
+  );
+  const [apkUrlDraft, setApkUrlDraft] = useState(apkUrl);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
@@ -1151,6 +1155,59 @@ export default function App() {
           {/* PERANGKAT TERDAFTAR */}
           {!loading && activeNav === 'devices' && devicesData && (
             <div className="space-y-6">
+              <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <h2 className="text-lg font-semibold">Unduh Aplikasi Pegawai (Android APK)</h2>
+                    <p className="text-sm text-[var(--text-secondary)]">
+                      Pasang APK ini di Tablet Kasir dan HP Produksi (6 perangkat outlet).
+                    </p>
+                  </div>
+                  {apkUrl ? (
+                    <a
+                      href={apkUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="rounded-lg bg-[var(--accent-primary)] px-4 py-2.5 text-sm font-semibold text-white"
+                    >
+                      Unduh APK Pegawai (.apk)
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled
+                      className="rounded-lg border border-[var(--border-hairline)] px-4 py-2.5 text-sm text-[var(--text-secondary)] opacity-60"
+                    >
+                      Link APK Belum Diatur
+                    </button>
+                  )}
+                </div>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    localStorage.setItem('lk_apk_url', apkUrlDraft.trim());
+                    setApkUrl(apkUrlDraft.trim());
+                    setActionMsg('Link unduhan APK Pegawai berhasil disimpan.');
+                  }}
+                  className="flex flex-wrap gap-3"
+                >
+                  <input
+                    type="url"
+                    placeholder="Tempel link .apk dari EAS Build (https://expo.dev/artifacts/eas/...)"
+                    value={apkUrlDraft}
+                    onChange={(e) => setApkUrlDraft(e.target.value)}
+                    required
+                    className="flex-1 min-w-[260px] rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                  />
+                  <button
+                    type="submit"
+                    className="rounded-lg border border-[var(--border-hairline)] px-4 py-2 text-sm font-medium hover:bg-[var(--bg-canvas)]"
+                  >
+                    Simpan Link APK
+                  </button>
+                </form>
+              </section>
+
               <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4">
                 <h2 className="text-lg font-semibold">Daftarkan Perangkat Baru</h2>
                 <form
